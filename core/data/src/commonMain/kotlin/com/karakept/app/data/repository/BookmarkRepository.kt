@@ -319,8 +319,12 @@ class BookmarkRepository internal constructor(
         server: Server,
         filter: FilterConfig,
         before: BookmarkCursor,
-        excludeRead: Boolean = false
-    ): Int = viewQueries.countBookmarksBefore(server, filter, before, excludeRead)
+        excludeRead: Boolean = false,
+        newerThanLocalId: Long? = null
+    ): Int = viewQueries.countBookmarksBefore(server, filter, before, excludeRead, newerThanLocalId)
+
+    /** The highest local bookmark id so far — pass it back as `newerThanLocalId` to count arrivals. */
+    suspend fun maxLocalId(): Long = viewQueries.maxLocalId()
 
     fun countBookmarksForViewFlow(server: Server, filter: FilterConfig): Flow<Int> =
         viewQueries.countBookmarksForViewFlow(server, filter)
@@ -387,8 +391,10 @@ class BookmarkRepository internal constructor(
             serverId: String,
             filter: FilterConfig,
             before: BookmarkCursor,
-            excludeRead: Boolean
-        ): RoomRawQuery = BookmarkViewQueries.buildCountBeforeQuery(serverId, filter, before, excludeRead)
+            excludeRead: Boolean,
+            newerThanLocalId: Long? = null
+        ): RoomRawQuery =
+            BookmarkViewQueries.buildCountBeforeQuery(serverId, filter, before, excludeRead, newerThanLocalId)
 
         internal fun buildCountQuery(serverId: String, filter: FilterConfig): RoomRawQuery =
             BookmarkViewQueries.buildCountQuery(serverId, filter)

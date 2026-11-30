@@ -117,9 +117,15 @@ internal class BookmarkViewQueries(private val bookmarkDao: BookmarkDao) {
         server: Server,
         filter: FilterConfig,
         before: BookmarkCursor,
-        excludeRead: Boolean = false
+        excludeRead: Boolean = false,
+        newerThanLocalId: Long? = null
     ): Int =
-        bookmarkDao.countBookmarks(buildCountBeforeQuery(server.id, filter, before, excludeRead))
+        bookmarkDao.countBookmarks(
+            buildCountBeforeQuery(server.id, filter, before, excludeRead, newerThanLocalId)
+        )
+
+    /** The highest local id in the table: rows inserted after this read have a higher one. */
+    suspend fun maxLocalId(): Long = bookmarkDao.getMaxLocalId()
 
     /** [countBookmarksForView], re-read whenever the table changes. */
     fun countBookmarksForViewFlow(server: Server, filter: FilterConfig): Flow<Int> =
@@ -387,16 +393,20 @@ internal class BookmarkViewQueries(private val bookmarkDao: BookmarkDao) {
             serverId: String,
             filter: FilterConfig,
             before: BookmarkCursor,
-            excludeRead: Boolean
+            excludeRead: Boolean,
+            newerThanLocalId: Long? = null
         ): RoomRawQuery {
             val where = buildViewPredicate(serverId, filter)
             val conditions = StringBuilder(where.sql)
                 .append(" AND ")
                 .append(filter.sort.keysetBeforePredicateSql())
             if (excludeRead) conditions.append(" AND isRead = 0")
+            // Local ids only grow, and a sync keeps an existing row's id, so this keeps the rows
+            // inserted since the id was read and leaves out ones that merely entered the view.
+            if (newerThanLocalId != null) conditions.append(" AND localId > ?")
             return rawQuery(
                 "SELECT COUNT(*) FROM bookmarks WHERE $conditions",
-                where.binds + filter.sort.keysetBinds(before)
+                where.binds + filter.sort.keysetBinds(before) + listOfNotNull(newerThanLocalId)
             )
         }
 

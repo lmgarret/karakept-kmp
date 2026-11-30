@@ -284,7 +284,7 @@ class MainScreenModelPaginationSortingTest {
             advanceUntilIdle()
 
             coVerify {
-                harness.bookmarkRepository.countBookmarksBefore(any(), any(), any(), excludeRead = true)
+                harness.bookmarkRepository.countBookmarksBefore(any(), any(), any(), excludeRead = true, newerThanLocalId = any())
             }
             job.cancel()
         }
@@ -384,7 +384,7 @@ class MainScreenModelPaginationSortingTest {
             val countedInNewView = harness.countedBefore
                 .filterIndexed { i, _ -> harness.countedIn[i].status == FilterStatus.ARCHIVED }
             assertEquals(
-                listOf(BookmarkCursor.of(topOfNewView), BookmarkCursor.of(topOfNewView)),
+                listOf(BookmarkCursor.of(topOfNewView)),
                 countedInNewView,
                 "anchored on the row the user stood on in this view, not the one they left"
             )
@@ -393,19 +393,80 @@ class MainScreenModelPaginationSortingTest {
         }
 
     @Test
-    fun `rows already above the anchor before the sync are not new`() = runTest(testDispatcher) {
+    fun `only bookmarks inserted since the sync started are counted`() = runTest(testDispatcher) {
+        // A list's sync also records which bookmarks belong to it, so bookmarks long on the
+        // device can enter its view mid-sync. Those are not new; only rows inserted are.
         val model = modelScrolledTo(40)
         val job = launch { model.bookmarkWindow.collect {} }
         advanceUntilIdle()
 
-        harness.aboveBeforeSync = 40
+        harness.maxLocalId = 500
+        harness.setSyncing(true)
+        advanceUntilIdle()
+        harness.maxLocalId = 520
         harness.arrivedAbove = 2
+        harness.setSyncing(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf<Long?>(500), harness.countedNewerThan)
+        assertEquals(2, model.newBookmarksAbove.value)
+        job.cancel()
+    }
+
+    @Test
+    fun `a later pass of the same refresh adds to the pill rather than emptying it`() =
+        runTest(testDispatcher) {
+            val model = modelScrolledTo(40)
+            val job = launch { model.bookmarkWindow.collect {} }
+            advanceUntilIdle()
+
+            harness.maxLocalId = 500
+            harness.setSyncing(true)
+            advanceUntilIdle()
+            harness.arrivedAbove = 3
+            harness.setSyncing(false)
+            advanceUntilIdle()
+            assertEquals(3, model.newBookmarksAbove.value)
+
+            // The view is synced again before the user has looked; this pass brings nothing.
+            harness.maxLocalId = 503
+            harness.setSyncing(true)
+            advanceUntilIdle()
+            harness.setSyncing(false)
+            advanceUntilIdle()
+
+            assertEquals(3, model.newBookmarksAbove.value, "the first pass's arrivals are still unseen")
+            assertEquals(
+                setOf(harness.countedBefore.first()),
+                harness.countedBefore.toSet(),
+                "both passes count from where the user stood when the first began"
+            )
+            assertEquals(listOf<Long?>(500, 500), harness.countedNewerThan)
+            job.cancel()
+        }
+
+    @Test
+    fun `a sync after the pill was emptied starts a count of its own`() = runTest(testDispatcher) {
+        val model = modelScrolledTo(40)
+        val job = launch { model.bookmarkWindow.collect {} }
+        advanceUntilIdle()
+        harness.maxLocalId = 500
+        harness.arrivedAbove = 3
+        harness.setSyncing(true)
+        advanceUntilIdle()
+        harness.setSyncing(false)
+        advanceUntilIdle()
+        model.clearNewBookmarksAbove()
+
+        harness.maxLocalId = 503
+        harness.arrivedAbove = 1
         harness.setSyncing(true)
         advanceUntilIdle()
         harness.setSyncing(false)
         advanceUntilIdle()
 
-        assertEquals(2, model.newBookmarksAbove.value, "only what the sync added")
+        assertEquals(listOf<Long?>(500, 503), harness.countedNewerThan)
+        assertEquals(1, model.newBookmarksAbove.value)
         job.cancel()
     }
 }

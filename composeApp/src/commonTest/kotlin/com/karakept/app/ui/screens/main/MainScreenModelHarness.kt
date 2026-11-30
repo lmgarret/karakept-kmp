@@ -77,10 +77,13 @@ class MainScreenModelHarness(private val testDispatcher: CoroutineDispatcher) {
     /** The filter each of [countedBefore] was counted in, in the same order. */
     val countedIn = mutableListOf<FilterConfig>()
 
-    /** How many rows sort before the anchor while a sync runs. */
-    var aboveBeforeSync: Int = 0
+    /** The `newerThanLocalId` each of [countedBefore] was counted with, in the same order. */
+    val countedNewerThan = mutableListOf<Long?>()
 
-    /** How many more sort before it once no sync is running — what the sync brought in. */
+    /** What the database answers for the highest local id. */
+    var maxLocalId: Long = 0
+
+    /** What the database answers when asked how many new rows sort before a cursor. */
     var arrivedAbove: Int = 0
 
     /** Every (offset, limit) a page was read at, in order. */
@@ -115,12 +118,14 @@ class MainScreenModelHarness(private val testDispatcher: CoroutineDispatcher) {
         every { bookmarkRepository.syncReports } returns MutableSharedFlow()
         every { bookmarkRepository.perKeyProgress } returns syncStatuses
         coEvery {
-            bookmarkRepository.countBookmarksBefore(any(), any(), any(), any())
+            bookmarkRepository.countBookmarksBefore(any(), any(), any(), any(), any())
         } answers {
             countedBefore += thirdArg<BookmarkCursor>()
             countedIn += secondArg<FilterConfig>()
-            aboveBeforeSync + if (syncStatuses.value.isEmpty()) arrivedAbove else 0
+            countedNewerThan += arg<Long?>(4)
+            arrivedAbove
         }
+        coEvery { bookmarkRepository.maxLocalId() } answers { maxLocalId }
         every { bookmarkRepository.backgroundSyncCompleted } returns MutableSharedFlow()
 
         // The view's size and its pages, answered from the same list — one predicate behind both,

@@ -558,9 +558,26 @@ class MainScreenModel(
 
     /** Forgets what a previous sync reported — a different view is a different question. */
     internal fun resetNewBookmarksAbove() {
+        pillAnchor = null
         _syncedAbove.value = 0
         _topSlotLowWater.value = Int.MAX_VALUE
     }
+
+    /**
+     * Where the pill counts from: the row the user stood on in [view] when a sync started, and
+     * the highest local id then. Kept across sync passes until the pill is emptied or the view
+     * changes, so a refresh that syncs the view more than once adds up rather than having its
+     * last pass — usually one that found nothing — overwrite the count.
+     */
+    private class PillAnchor(
+        val view: BookmarkViewKey,
+        val cursor: BookmarkCursor,
+        val newerThanLocalId: Long,
+        val excludeRead: Boolean,
+        var reported: Boolean = false
+    )
+
+    private var pillAnchor: PillAnchor? = null
 
     // RemoteIds of bookmarks on which the user has explicitly performed a list-membership
     // action (add/remove list). Prevents the scroll-triggered action from auto-firing on a
@@ -755,58 +772,60 @@ class MainScreenModel(
 
         // The "N new" pill reports on a sync, so a sync is the only thing that raises it.
         //
-        // Where the user is standing is snapshotted as a cursor when the sync starts — a cursor
-        // rather than a row id, so a sync that deletes that row still leaves a position the
-        // count means something against. When it finishes, the database says how many rows of
-        // the view now sort above it.
+        // It counts bookmarks that did not exist on this device when the sync started and now
+        // sort above where the user was standing. Not rows that entered the view: a list's
+        // sync is also what records which bookmarks belong to it, so bookmarks the user has had
+        // for months can enter a list's view during one — they are not new.
         //
-        // The cursor is only ever taken from rows read for the view on screen. Right after a
-        // switch the window still holds the previous view's rows, and a sync starting then (the
-        // new view's own, or one already running for it) would otherwise be anchored on a row
-        // of the list the user just left — counting that list's arrivals into this one.
+        // The anchor is taken only from rows read for the view on screen. Right after a switch
+        // the window still holds the previous view's rows, and a sync starting then would
+        // otherwise be anchored on a row of the list the user just left.
         viewModelScope.launch {
-            var anchor: BookmarkCursor? = null
-            var anchorView: BookmarkViewKey? = null
-            var aboveAtStart = 0
-            var excludeRead = false
-            suspend fun countAbove(view: BookmarkViewKey, cursor: BookmarkCursor): Int? {
-                val server = _selectedServer.value?.takeIf { it.id == view.serverId } ?: return null
-                return runCatching {
-                    bookmarkRepository.countBookmarksBefore(server, view.filter, cursor, excludeRead)
-                }.getOrNull()
-            }
+            var wasSyncing = false
             combine(isSyncing, bookmarkWindow) { syncing, window -> syncing to window }
                 .collect { (syncing, window) ->
+                    val rising = syncing && !wasSyncing
+                    val falling = !syncing && wasSyncing
+                    wasSyncing = syncing
                     val view = requestedView()
+                    if (pillAnchor?.view != view) pillAnchor = null
+                    // Nothing pending from an earlier sync: this one starts its own count.
+                    if (rising && newBookmarksAbove.value == 0) pillAnchor = null
+
                     if (syncing) {
-                        if (anchorView != view) {
-                            anchor = null
-                            anchorView = null
-                        }
-                        if (anchor == null && view != null && window.resolved && window.view == view) {
+                        if (pillAnchor == null && view != null && window.resolved && window.view == view) {
                             val cursor = pager.topVisibleCursor(window) ?: return@collect
-                            excludeRead = effectiveDimReadBookmarks.value
-                            aboveAtStart = countAbove(view, cursor) ?: return@collect
-                            anchor = cursor
-                            anchorView = view
+                            val newerThan = runCatching { bookmarkRepository.maxLocalId() }
+                                .getOrNull() ?: return@collect
+                            if (requestedView() != view) return@collect
+                            pillAnchor = PillAnchor(
+                                view, cursor, newerThan, effectiveDimReadBookmarks.value
+                            )
                         }
                         return@collect
                     }
-                    val startedAt = anchor ?: return@collect
-                    val startedIn = anchorView ?: return@collect
-                    anchor = null
-                    anchorView = null
-                    // isSyncing follows the view's sync key, so switching view drops it too:
-                    // that is the user leaving, not the sync finishing.
-                    if (view != startedIn) return@collect
-                    // What the sync added, not what sits above the anchor: rows that were there
-                    // before it started are not new, wherever the anchor happened to land.
-                    val aboveAtEnd = countAbove(startedIn, startedAt) ?: return@collect
-                    if (requestedView() != startedIn) return@collect
-                    _syncedAbove.value = (aboveAtEnd - aboveAtStart).coerceAtLeast(0)
-                    // Whatever is on screen now has been seen, so a sync landing while the user
-                    // sits at the top raises nothing.
-                    _topSlotLowWater.value = pager.visibleSlots.value.first
+                    if (!falling) return@collect
+                    val anchor = pillAnchor ?: return@collect
+                    val server = _selectedServer.value?.takeIf { it.id == anchor.view.serverId }
+                        ?: return@collect
+                    val arrived = runCatching {
+                        bookmarkRepository.countBookmarksBefore(
+                            server,
+                            anchor.view.filter,
+                            anchor.cursor,
+                            excludeRead = anchor.excludeRead,
+                            newerThanLocalId = anchor.newerThanLocalId
+                        )
+                    }.getOrNull() ?: return@collect
+                    // The user may have left, or emptied the pill, while the count ran.
+                    if (pillAnchor !== anchor || requestedView() != anchor.view) return@collect
+                    _syncedAbove.value = arrived
+                    if (!anchor.reported) {
+                        anchor.reported = true
+                        // Whatever is on screen now has been seen, so a sync landing while the
+                        // user sits at the top raises nothing.
+                        _topSlotLowWater.value = pager.visibleSlots.value.first
+                    }
                 }
         }
 
