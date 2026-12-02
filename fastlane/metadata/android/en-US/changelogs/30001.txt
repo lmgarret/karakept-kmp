@@ -1,0 +1,2 @@
+- Fixed the About screen showing a commit hash instead of the correct app version.
+- Release builds are now reproducible, so F-Droid builds can match the published APK.
