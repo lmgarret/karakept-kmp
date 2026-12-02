@@ -67,7 +67,7 @@ jobs:
             wrapper
 
       # The dev key (karakept-dev), never the release key: this job runs the PR's own build
-      # scripts and dependencies, and the release key lives in the release-signing environment.
+      # scripts and dependencies. Never name RELEASE_KEYSTORE_* here, though the environment has it.
       - name: Decode keystore
         env:
           DEV_KEYSTORE_BASE64: ${{ secrets.DEV_KEYSTORE_BASE64 }}
