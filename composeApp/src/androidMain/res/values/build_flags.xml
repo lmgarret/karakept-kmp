@@ -7,4 +7,11 @@
       library resources of the same name during merging.
     -->
     <bool name="karakept_is_dev">false</bool>
+    <!--
+      The commit and dirty state the About screen shows in a dev build, set by :androidApp's
+      devRelease variant. A release keeps these empty defaults: its APK must not depend on the
+      checkout it was built from, or F-Droid's rebuild of it would not match.
+    -->
+    <string name="karakept_git_commit" translatable="false"></string>
+    <bool name="karakept_git_dirty">false</bool>
 </resources>

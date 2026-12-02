@@ -49,4 +49,4 @@ jobs:
       # compilation, resource merging, or packaging behind it. That keeps this
       # check fast and secret-free (no signing config is ever touched).
       - name: Check bumped dependencies' AAR metadata
-        run: ./gradlew :androidApp:checkDebugAarMetadata
+        run: ./gradlew :androidApp:checkDebugAarMetadata --stacktrace

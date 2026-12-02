@@ -48,4 +48,4 @@ jobs:
       # target or paying the Robolectric bootstrap. The Android-only unit tests run
       # as a release gate before any artifact is built (release.yml).
       - name: Run desktop tests
-        run: ./gradlew desktopTest --rerun
+        run: ./gradlew desktopTest --rerun --stacktrace

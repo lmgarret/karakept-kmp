@@ -6,6 +6,7 @@
 // library cannot have: the application id, build types, signing, and versioning. It holds
 // no Kotlin — every Android source file, the manifest and the resources live in
 // :composeApp's androidMain, and merge in from the AAR.
+import com.android.build.api.variant.ResValue
 import java.util.Properties
 
 plugins {
@@ -75,6 +76,47 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    buildFeatures {
+        resValues = true
+    }
+}
+
+// The commit and dirty state of this checkout, which the About screen shows in a dev build.
+// devRelease only: the release APK must not depend on git, because F-Droid rebuilds it from the
+// tag (after editing build files, which would read as dirty) and compares it byte for byte. The
+// release build keeps :composeApp's empty defaults. A supplied -Pcommit is authoritative and
+// forces dirty to false; missing git reads as unknown, never as a build failure.
+fun gitOutput(vararg args: String): String? = try {
+    providers.exec {
+        commandLine("git", "-C", rootDir.absolutePath, *args)
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+} catch (_: Exception) {
+    null
+}
+
+val devBuildCommit = providers.provider {
+    val supplied = providers.gradleProperty("commit").orNull?.takeIf { it.isNotBlank() }
+    if (supplied != null) {
+        supplied to false
+    } else {
+        val commit = gitOutput("rev-parse", "--short", "HEAD")
+        commit to (commit != null && gitOutput("status", "--porcelain", "--untracked-files=no") != null)
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("devRelease")) { variant ->
+        variant.resValues.put(
+            variant.makeResValueKey("string", "karakept_git_commit"),
+            devBuildCommit.map { ResValue(it.first ?: "", "Commit this dev build was made from") }
+        )
+        variant.resValues.put(
+            variant.makeResValueKey("bool", "karakept_git_dirty"),
+            devBuildCommit.map { ResValue(it.second.toString(), "Uncommitted changes when it was built") }
+        )
     }
 }
 

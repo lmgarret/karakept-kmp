@@ -69,8 +69,8 @@ jobs:
       # compiles the Android target, and the Android unit tests run only as a release
       # gate (release.yml), which self-persists its cache.
       - name: Warm desktopTest (the task set ci.yml requests)
-        run: ./gradlew desktopTest
+        run: ./gradlew desktopTest --stacktrace
 
       - name: Warm the Linux release lane
-        run: ./gradlew :composeApp:desktopJar
+        run: ./gradlew :composeApp:desktopJar --stacktrace
 
