@@ -1,8 +1,9 @@
 package com.karakept.app.utils
 
 /**
- * [commit] is null when neither `-Pcommit` nor a readable git checkout answered — an F-Droid
- * source tarball has no `.git`, and F-Droid passes the commit in as a build property instead.
+ * [commit] is null outside a dev build, and in one when neither `-Pcommit` nor a readable git
+ * checkout answered. Only dev builds carry it (`devBuildCommit`): a release must not depend on
+ * the checkout it was built from, or F-Droid's rebuild of it would not match the published APK.
  */
 data class GitVersionInfo(
     val commit: String?,

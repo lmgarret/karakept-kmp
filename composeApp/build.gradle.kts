@@ -1,4 +1,5 @@
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 import org.gradle.api.artifacts.MinimalExternalModuleDependency
 import org.gradle.api.provider.Provider
 import org.gradle.internal.os.OperatingSystem
@@ -35,55 +36,34 @@ fun currentDesktopComposeDependency(): Provider<MinimalExternalModuleDependency>
     }
 }
 
-// The version, stamped into generated Kotlin because a KMP library has no BuildConfig.
-// Properties beat git: a reproducible builder compiles a tarball with no .git and no git binary.
-val appVersionCommit = providers.gradleProperty("commit")
+// The version name, stamped into generated Kotlin because a KMP library has no BuildConfig.
+// It never comes from git: this file is compiled into the release APK, which F-Droid rebuilds from
+// the tag and compares byte for byte, so it may only hold what the tag's sources decide. A
+// checkout's tags, commit and dirty state differ between builders (CI's shallow clone has no
+// tags, and F-Droid edits build files before building). The commit a dev build shows comes from
+// :androidApp's devRelease resources and the desktop `run -Pdev` properties instead.
 val appVersionName = providers.gradleProperty("versionName")
+val releaseVersionFile = rootProject.layout.projectDirectory.file("version.properties")
 
 val appVersionDir = layout.buildDirectory.dir("generated/appVersion")
 
 val generateAppVersion = tasks.register("generateAppVersion") {
     group = "build"
-    description = "Generates AppVersion.kt — the version, commit and dirty flag the About screen shows"
+    description = "Generates AppVersion.kt — the version name the About screen shows"
 
-    val outputDir = appVersionDir
-    val commitProperty = appVersionCommit
-    val versionProperty = appVersionName
-
-    // Plain values: a Provider here is a script object the configuration cache cannot serialize.
-    val rootDirPath = rootProject.projectDir.absolutePath
     val outputPath = appVersionDir.get().asFile.absolutePath
-    val commitInput = commitProperty.orElse("").map { it }
-    val versionInput = versionProperty.orElse("").map { it }
+    val versionInput = appVersionName.orElse("")
+    val versionFile = releaseVersionFile.asFile
 
-    // Always runs: `.git` is a file in a linked worktree, so a fileTree over it declares no input.
-    outputs.upToDateWhen { false }
-    outputs.dir(outputDir)
-
-    val execInjection = objects.newInstance<ExecServiceInjection>()
+    inputs.property("versionName", versionInput)
+    inputs.file(versionFile)
+    outputs.dir(appVersionDir)
 
     doLast {
-        fun git(vararg args: String): String? = try {
-            val out = ByteArrayOutputStream()
-            execInjection.execOps.exec {
-                commandLine("git", "-C", rootDirPath, *args)
-                standardOutput = out
-                errorOutput = ByteArrayOutputStream()
-                isIgnoreExitValue = true
-            }.let { out.toString().trim().takeIf { r -> r.isNotEmpty() } }
-        } catch (_: Exception) {
-            null // no git binary on the build image
-        }
-
-        val commitFromGit = git("rev-parse", "--short", "HEAD")
-        val commitProperty = commitInput.get().takeIf { it.isNotBlank() }
-        val commit = commitProperty ?: commitFromGit
-        // A supplied commit is authoritative: this checkout is not the tree it came from.
-        val dirty = commitProperty == null && commitFromGit != null &&
-            git("status", "--porcelain", "--untracked-files=no")?.isNotEmpty() == true
-        val name = versionInput.get().takeIf { it.isNotBlank() }
-            ?: git("describe", "--tags", "--always")
-            ?: "unknown"
+        val fromFile = Properties()
+            .apply { versionFile.inputStream().use { load(it) } }
+            .getProperty("versionName")
+        val name = versionInput.get().takeIf { it.isNotBlank() } ?: fromFile ?: "unknown"
 
         val file = File(outputPath).resolve("com/karakept/app/utils/AppVersion.kt")
         file.parentFile.mkdirs()
@@ -94,12 +74,29 @@ val generateAppVersion = tasks.register("generateAppVersion") {
             |
             |object AppVersion {
             |    const val name: String = "${name.replace("\\", "\\\\").replace("\"", "\\\"")}"
-            |    val commit: String? = ${commit?.let { "\"$it\"" } ?: "null"}
-            |    const val dirty: Boolean = $dirty
             |}
             |""".trimMargin()
         )
     }
+}
+
+// The commit and dirty state of this checkout, for dev builds only (see generateAppVersion).
+// A supplied -Pcommit is authoritative and forces dirty to false: that checkout is not the tree
+// the commit came from. Missing git reads as unknown, never as a build failure.
+fun gitOutput(vararg args: String): String? = try {
+    providers.exec {
+        commandLine("git", "-C", rootDir.absolutePath, *args)
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+} catch (_: Exception) {
+    null
+}
+
+fun devBuildCommit(): Pair<String?, Boolean> {
+    val supplied = providers.gradleProperty("commit").orNull?.takeIf { it.isNotBlank() }
+    if (supplied != null) return supplied to false
+    val commit = gitOutput("rev-parse", "--short", "HEAD") ?: return null to false
+    return commit to (gitOutput("status", "--porcelain", "--untracked-files=no") != null)
 }
 
 kotlin {
@@ -268,6 +265,9 @@ compose.desktop {
         // Dev mode: ./gradlew run -Pdev=true → window title shows "(DEV)", onboarding badge visible
         if (project.hasProperty("dev")) {
             jvmArgs += "-Dkarakept.dev=true"
+            val (commit, dirty) = devBuildCommit()
+            if (commit != null) jvmArgs += "-Dkarakept.commit=$commit"
+            jvmArgs += "-Dkarakept.dirty=$dirty"
         }
         // ZGC reduces GC pause times to <1ms, eliminating the stutters/jank
         // that G1GC (the default) causes in interactive Compose Desktop apps.

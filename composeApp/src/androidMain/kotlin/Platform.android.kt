@@ -17,3 +17,12 @@ private val devBuild: Boolean by lazy {
 }
 
 actual val isDevBuild: Boolean get() = devBuild
+
+// Empty in a release: only :androidApp's devRelease variant sets them.
+actual val devBuildCommit: String? by lazy {
+    AndroidContext.context.resources.getString(R.string.karakept_git_commit).takeIf { it.isNotBlank() }
+}
+
+actual val devBuildDirty: Boolean by lazy {
+    AndroidContext.context.resources.getBoolean(R.bool.karakept_git_dirty)
+}
