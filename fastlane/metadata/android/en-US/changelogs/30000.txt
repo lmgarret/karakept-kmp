@@ -1,0 +1,4 @@
+- Edit Lists: choose manual lists for one bookmark or a batch in a single sheet, with one undo.
+- Reader scroll cursor: drag the edge thumb to preview headings and jump through an article.
+- Reading progress now loads ahead as you scroll, so bookmarks read on another device no longer show as unread.
+- Android's back gesture no longer scrolls the article.
