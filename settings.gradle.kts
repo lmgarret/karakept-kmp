@@ -3,6 +3,16 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     repositories {
+        // The foojay resolver is published only to the Plugin Portal. Without this, Gradle asks
+        // Maven Central for it first, and an error from Central (it rate-limits CI runners with
+        // HTTP 429) fails the build instead of falling through to the Portal.
+        exclusiveContent {
+            forRepository { gradlePluginPortal() }
+            filter {
+                includeGroup("org.gradle.toolchains")
+                includeGroup("org.gradle.toolchains.foojay-resolver-convention")
+            }
+        }
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")
