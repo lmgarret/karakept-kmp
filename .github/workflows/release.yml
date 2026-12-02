@@ -254,7 +254,7 @@ jobs:
       # PR CI only runs the desktop suite, so validate the Android-only unit tests
       # here before any release artifact is built or published.
       - name: Run Android unit tests
-        run: ./gradlew :composeApp:testAndroidHostTest --rerun
+        run: ./gradlew :composeApp:testAndroidHostTest --rerun --stacktrace
 
   build-android:
     name: Build Android APK
@@ -309,7 +309,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         # No -PversionName/-PversionCode: the APK takes version.properties, as F-Droid's build does.
-        run: ./gradlew :androidApp:assembleRelease
+        run: ./gradlew :androidApp:assembleRelease --stacktrace
 
       # Gradle signs with the debug key when no keystore is configured, so make sure it was not.
       - name: Check the APK is not debug-signed
@@ -366,7 +366,7 @@ jobs:
 
       - name: Build DMG
         run: >
-          ./gradlew :composeApp:packageDmg
+          ./gradlew :composeApp:packageDmg --stacktrace
           -PversionName=${{ needs.resolve-version.outputs.name }}
 
       - name: Resolve DMG path
@@ -421,7 +421,7 @@ jobs:
         # unquoted -PversionName=1.13.0 into "-PversionName=1" + ".13.0", so Gradle would
         # see versionName=1 and fail Windows' MAJOR.MINOR.BUILD version validation.
         run: >
-          .\gradlew.bat :composeApp:packageMsi :composeApp:packageExe
+          .\gradlew.bat :composeApp:packageMsi :composeApp:packageExe --stacktrace
           "-PversionName=${{ needs.resolve-version.outputs.name }}"
 
       - name: Upload Windows MSI artifact
@@ -465,7 +465,7 @@ jobs:
 
       - name: Build distributable and prepare Flatpak sources
         run: >
-          ./gradlew :composeApp:createDistributable :composeApp:flatpakResizeIcon
+          ./gradlew :composeApp:createDistributable :composeApp:flatpakResizeIcon --stacktrace
           -PversionName=${{ needs.resolve-version.outputs.name }}
 
       - name: Upload Linux distributable

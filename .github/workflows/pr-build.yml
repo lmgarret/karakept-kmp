@@ -83,7 +83,7 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/karakept-dev.keystore
           KEYSTORE_PASSWORD: ${{ secrets.DEV_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.DEV_KEY_ALIAS }}
-        run: ./gradlew :androidApp:assembleDevRelease
+        run: ./gradlew :androidApp:assembleDevRelease --stacktrace
 
       # Gradle signs with the debug key when no keystore is configured, so make sure it was not:
       # a debug-signed dev APK would not update over one signed with karakept-dev.
