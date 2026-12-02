@@ -358,6 +358,44 @@ internal class BookmarkViewIndexAgreementTest : InMemoryDatabaseTest() {
         assertTrue(unread < all, "the fixture must contain read rows for this to prove anything")
     }
 
+    @Test
+    fun `counting before a cursor can keep only the rows inserted since an id was read`() =
+        runBlocking {
+            val filter = FilterConfig()
+            val cursor = BookmarkCursor.of(pagedView(filter)[40])
+            val watermark = db.bookmarkDao().getMaxLocalId()
+
+            // An existing row re-written by a sync keeps its id, so it is not new.
+            val existing = pagedView(filter)[3]
+            db.bookmarkDao().insertBookmark(existing.copy(title = "edited"))
+            db.bookmarkDao().insertBookmarks(
+                (1..2).map { n ->
+                    testBookmarkEntity(
+                        localId = 0,
+                        remoteId = "fresh-$n",
+                        serverId = serverId,
+                        createdAt = 1_800_000_000_000L + n
+                    )
+                }
+            )
+
+            assertEquals(
+                2,
+                db.bookmarkDao().countBookmarks(
+                    BookmarkRepository.buildCountBeforeQuery(
+                        serverId, filter, cursor, excludeRead = false, newerThanLocalId = watermark
+                    )
+                )
+            )
+            assertEquals(
+                42,
+                db.bookmarkDao().countBookmarks(
+                    BookmarkRepository.buildCountBeforeQuery(serverId, filter, cursor, excludeRead = false)
+                ),
+                "without the id, every row above the cursor counts"
+            )
+        }
+
     /**
      * A row removed by the sync must still be a usable position, which is why the anchor is a
      * cursor and not a row id.

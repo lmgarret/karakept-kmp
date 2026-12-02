@@ -307,6 +307,9 @@ internal interface BookmarkDao {
     @RawQuery
     suspend fun countBookmarks(query: RoomRawQuery): Int
 
+    @Query("SELECT COALESCE(MAX(localId), 0) FROM bookmarks")
+    suspend fun getMaxLocalId(): Long
+
     // The same count, re-emitted whenever the table changes — what a view's total is watched
     // through. Observing a count rather than the rows is the point: the total used to be the
     // size of a 4000-row list rebuilt in memory on every write.

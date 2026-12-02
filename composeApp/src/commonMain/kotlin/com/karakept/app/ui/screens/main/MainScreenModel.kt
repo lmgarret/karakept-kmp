@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.karakept.api.model.KarakeepList as KarakeepList
 import com.karakept.app.data.model.Bookmark
 import com.karakept.app.data.model.BookmarkCursor
+import com.karakept.app.data.model.BookmarkViewKey
 import com.karakept.app.data.model.BookmarkLayout
 import com.karakept.app.data.model.BookmarkWindow
 import com.karakept.app.data.model.DefaultListType
@@ -547,6 +548,9 @@ class MainScreenModel(
             minOf(above, lowWater).coerceAtLeast(0)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
+    private fun requestedView(): BookmarkViewKey? =
+        _selectedServer.value?.let { BookmarkViewKey(it.id, effectiveFilterNow()) }
+
     /** Empties the pill. Called when the user taps it to jump to what arrived. */
     fun clearNewBookmarksAbove() {
         resetNewBookmarksAbove()
@@ -554,9 +558,26 @@ class MainScreenModel(
 
     /** Forgets what a previous sync reported — a different view is a different question. */
     internal fun resetNewBookmarksAbove() {
+        pillAnchor = null
         _syncedAbove.value = 0
         _topSlotLowWater.value = Int.MAX_VALUE
     }
+
+    /**
+     * Where the pill counts from: the row the user stood on in [view] when a sync started, and
+     * the highest local id then. Kept across sync passes until the pill is emptied or the view
+     * changes, so a refresh that syncs the view more than once adds up rather than having its
+     * last pass — usually one that found nothing — overwrite the count.
+     */
+    private class PillAnchor(
+        val view: BookmarkViewKey,
+        val cursor: BookmarkCursor,
+        val newerThanLocalId: Long,
+        val excludeRead: Boolean,
+        var reported: Boolean = false
+    )
+
+    private var pillAnchor: PillAnchor? = null
 
     // RemoteIds of bookmarks on which the user has explicitly performed a list-membership
     // action (add/remove list). Prevents the scroll-triggered action from auto-firing on a
@@ -751,33 +772,61 @@ class MainScreenModel(
 
         // The "N new" pill reports on a sync, so a sync is the only thing that raises it.
         //
-        // Where the user is standing is snapshotted as a cursor when the sync starts — a cursor
-        // rather than a row id, so a sync that deletes that row still leaves a position the
-        // count means something against. When it finishes, the database says how many rows of
-        // the view now sort above it.
+        // It counts bookmarks that did not exist on this device when the sync started and now
+        // sort above where the user was standing. Not rows that entered the view: a list's
+        // sync is also what records which bookmarks belong to it, so bookmarks the user has had
+        // for months can enter a list's view during one — they are not new.
+        //
+        // The anchor is taken only from rows read for the view on screen. Right after a switch
+        // the window still holds the previous view's rows, and a sync starting then would
+        // otherwise be anchored on a row of the list the user just left.
         viewModelScope.launch {
-            var anchor: BookmarkCursor? = null
-            isSyncing.collect { syncing ->
-                if (syncing) {
-                    anchor = pager.topVisibleCursor(bookmarkWindow.value)
-                    return@collect
+            var wasSyncing = false
+            combine(isSyncing, bookmarkWindow) { syncing, window -> syncing to window }
+                .collect { (syncing, window) ->
+                    val rising = syncing && !wasSyncing
+                    val falling = !syncing && wasSyncing
+                    wasSyncing = syncing
+                    val view = requestedView()
+                    if (pillAnchor?.view != view) pillAnchor = null
+                    // Nothing pending from an earlier sync: this one starts its own count.
+                    if (rising && newBookmarksAbove.value == 0) pillAnchor = null
+
+                    if (syncing) {
+                        if (pillAnchor == null && view != null && window.resolved && window.view == view) {
+                            val cursor = pager.topVisibleCursor(window) ?: return@collect
+                            val newerThan = runCatching { bookmarkRepository.maxLocalId() }
+                                .getOrNull() ?: return@collect
+                            if (requestedView() != view) return@collect
+                            pillAnchor = PillAnchor(
+                                view, cursor, newerThan, effectiveDimReadBookmarks.value
+                            )
+                        }
+                        return@collect
+                    }
+                    if (!falling) return@collect
+                    val anchor = pillAnchor ?: return@collect
+                    val server = _selectedServer.value?.takeIf { it.id == anchor.view.serverId }
+                        ?: return@collect
+                    val arrived = runCatching {
+                        bookmarkRepository.countBookmarksBefore(
+                            server,
+                            anchor.view.filter,
+                            anchor.cursor,
+                            excludeRead = anchor.excludeRead,
+                            newerThanLocalId = anchor.newerThanLocalId
+                        )
+                    }.getOrNull() ?: return@collect
+                    // The user may have left, or emptied the pill, while the count ran.
+                    if (pillAnchor !== anchor || requestedView() != anchor.view) return@collect
+                    _syncedAbove.value = arrived
+                    if (!anchor.reported) {
+                        anchor.reported = true
+                        // Whatever is on screen now has been seen, so a sync landing while the
+                        // user sits at the top raises nothing.
+                        _topSlotLowWater.value = pager.visibleSlots.value.first
+                    }
                 }
-                val startedAt = anchor ?: return@collect
-                anchor = null
-                val server = _selectedServer.value ?: return@collect
-                val arrived = runCatching {
-                    bookmarkRepository.countBookmarksBefore(
-                        server,
-                        effectiveFilterNow(),
-                        startedAt,
-                        excludeRead = effectiveDimReadBookmarks.value
-                    )
-                }.getOrElse { 0 }
-                _syncedAbove.value = arrived
-                // Whatever is on screen now has been seen, so a sync landing while the user sits
-                // at the top raises nothing.
-                _topSlotLowWater.value = pager.visibleSlots.value.first
-            }
         }
 
         // A bookmark mutated by another screen, and a bookmark restored by undo, both reach
@@ -796,11 +845,15 @@ class MainScreenModel(
      * scrolls to the top and drops the anchors belonging to the view being left.
      */
     private fun switchToView(server: Server, filter: FilterConfig) {
+        val leaving = _loadedView.value
         _loadedView.value = LoadedView(server.id, filter)
         _actedOnBookmarkIds.value = emptySet()
         // A different view is a different question, so whatever a previous sync reported about
         // the view being left does not carry over.
         resetNewBookmarksAbove()
+        // The slots on screen belong to the view being left until the list reports again from
+        // the top of this one; read against this view they name rows the user never saw.
+        if (leaving != null) pager.reportVisibleSlots(0..0)
         // Announce the reload *before* the rows arrive. The version bump makes the scroll anchor
         // drop its anchor and the scroll request re-pins the viewport to the top; both are
         // applied on the next measure, which is the one that renders the new view.

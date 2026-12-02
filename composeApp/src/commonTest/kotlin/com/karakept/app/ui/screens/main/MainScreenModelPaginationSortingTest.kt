@@ -1,7 +1,9 @@
 package com.karakept.app.ui.screens.main
 
+import com.karakept.app.data.model.BookmarkCursor
 import com.karakept.app.data.model.FilterConfig
 import com.karakept.app.data.model.FilterStatus
+import com.karakept.app.data.model.SYNC_KEY_ARCHIVED
 import com.karakept.app.data.model.SortOption
 import com.karakept.app.ui.screens.main.MainScreenModelHarness.Companion.bookmark
 import io.mockk.coVerify
@@ -282,7 +284,7 @@ class MainScreenModelPaginationSortingTest {
             advanceUntilIdle()
 
             coVerify {
-                harness.bookmarkRepository.countBookmarksBefore(any(), any(), any(), excludeRead = true)
+                harness.bookmarkRepository.countBookmarksBefore(any(), any(), any(), excludeRead = true, newerThanLocalId = any())
             }
             job.cancel()
         }
@@ -326,6 +328,145 @@ class MainScreenModelPaginationSortingTest {
             model.newBookmarksAbove.value,
             "a different view is a different question"
         )
+        job.cancel()
+    }
+
+    @Test
+    fun `a sync started in another view does not raise the pill in this one`() =
+        runTest(testDispatcher) {
+            val model = modelScrolledTo(40)
+            val job = launch { model.bookmarkWindow.collect {} }
+            advanceUntilIdle()
+            harness.arrivedAbove = 9
+            harness.setSyncing(true)
+            advanceUntilIdle()
+
+            model.applyFilter(FilterConfig(status = FilterStatus.ARCHIVED))
+            advanceUntilIdle()
+            model.reportVisibleSlots(40..49)
+            advanceUntilIdle()
+            harness.setSyncing(false)
+            advanceUntilIdle()
+
+            assertEquals(
+                0,
+                model.newBookmarksAbove.value,
+                "the count was about the view the sync started in"
+            )
+            assertTrue(
+                harness.countedIn.none { it.status == FilterStatus.ARCHIVED },
+                "a cursor from the view left behind was never counted in this one"
+            )
+            job.cancel()
+        }
+
+    @Test
+    fun `a view syncing when the user arrives counts from where they stand in it`() =
+        runTest(testDispatcher) {
+            val model = modelScrolledTo(40)
+            val job = launch { model.bookmarkWindow.collect {} }
+            advanceUntilIdle()
+            harness.setSyncing(true)
+            advanceUntilIdle()
+
+            // The list switched to is already syncing, so isSyncing never falls in between.
+            model.applyFilter(FilterConfig(status = FilterStatus.ARCHIVED))
+            harness.setSyncing(true, key = SYNC_KEY_ARCHIVED)
+            advanceUntilIdle()
+            val topOfNewView = model.bookmarkWindow.value.bookmarkAt(0)!!
+            model.reportVisibleSlots(5..14)
+            advanceUntilIdle()
+
+            harness.arrivedAbove = 3
+            harness.setSyncing(false, key = SYNC_KEY_ARCHIVED)
+            advanceUntilIdle()
+
+            val countedInNewView = harness.countedBefore
+                .filterIndexed { i, _ -> harness.countedIn[i].status == FilterStatus.ARCHIVED }
+            assertEquals(
+                listOf(BookmarkCursor.of(topOfNewView)),
+                countedInNewView,
+                "anchored on the row the user stood on in this view, not the one they left"
+            )
+            assertEquals(3, model.newBookmarksAbove.value)
+            job.cancel()
+        }
+
+    @Test
+    fun `only bookmarks inserted since the sync started are counted`() = runTest(testDispatcher) {
+        // A list's sync also records which bookmarks belong to it, so bookmarks long on the
+        // device can enter its view mid-sync. Those are not new; only rows inserted are.
+        val model = modelScrolledTo(40)
+        val job = launch { model.bookmarkWindow.collect {} }
+        advanceUntilIdle()
+
+        harness.maxLocalId = 500
+        harness.setSyncing(true)
+        advanceUntilIdle()
+        harness.maxLocalId = 520
+        harness.arrivedAbove = 2
+        harness.setSyncing(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf<Long?>(500), harness.countedNewerThan)
+        assertEquals(2, model.newBookmarksAbove.value)
+        job.cancel()
+    }
+
+    @Test
+    fun `a later pass of the same refresh adds to the pill rather than emptying it`() =
+        runTest(testDispatcher) {
+            val model = modelScrolledTo(40)
+            val job = launch { model.bookmarkWindow.collect {} }
+            advanceUntilIdle()
+
+            harness.maxLocalId = 500
+            harness.setSyncing(true)
+            advanceUntilIdle()
+            harness.arrivedAbove = 3
+            harness.setSyncing(false)
+            advanceUntilIdle()
+            assertEquals(3, model.newBookmarksAbove.value)
+
+            // The view is synced again before the user has looked; this pass brings nothing.
+            harness.maxLocalId = 503
+            harness.setSyncing(true)
+            advanceUntilIdle()
+            harness.setSyncing(false)
+            advanceUntilIdle()
+
+            assertEquals(3, model.newBookmarksAbove.value, "the first pass's arrivals are still unseen")
+            assertEquals(
+                setOf(harness.countedBefore.first()),
+                harness.countedBefore.toSet(),
+                "both passes count from where the user stood when the first began"
+            )
+            assertEquals(listOf<Long?>(500, 500), harness.countedNewerThan)
+            job.cancel()
+        }
+
+    @Test
+    fun `a sync after the pill was emptied starts a count of its own`() = runTest(testDispatcher) {
+        val model = modelScrolledTo(40)
+        val job = launch { model.bookmarkWindow.collect {} }
+        advanceUntilIdle()
+        harness.maxLocalId = 500
+        harness.arrivedAbove = 3
+        harness.setSyncing(true)
+        advanceUntilIdle()
+        harness.setSyncing(false)
+        advanceUntilIdle()
+        model.clearNewBookmarksAbove()
+
+        harness.maxLocalId = 503
+        harness.arrivedAbove = 1
+        harness.setSyncing(true)
+        advanceUntilIdle()
+        harness.setSyncing(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf<Long?>(500, 503), harness.countedNewerThan)
+        assertEquals(1, model.newBookmarksAbove.value)
         job.cancel()
     }
 }
