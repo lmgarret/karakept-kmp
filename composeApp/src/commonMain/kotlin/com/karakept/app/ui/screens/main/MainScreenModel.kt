@@ -663,7 +663,15 @@ class MainScreenModel(
             )
             _currentFilter.value = defaultFilter
             if (defaultFilter.lists.size == 1) {
-                _currentListContext.value = defaultFilter.lists.first()
+                val listId = defaultFilter.lists.first()
+                _currentListContext.value = listId
+                // On a cold start the drawer's lists are usually not loaded yet, so the default
+                // list's parents can only be expanded once it shows up among them.
+                launch {
+                    val loaded = lists.first { all -> all.any { it.id == listId } }
+                    _expandedLists.value = _expandedLists.value +
+                        ListHierarchyUtils.getAncestorIds(listId, loaded)
+                }
             }
 
             _initState.value = InitState.WaitingForServer(defaultFilter)
