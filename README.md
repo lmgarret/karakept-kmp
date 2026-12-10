@@ -24,16 +24,20 @@
 <table align="center">
   <tr>
     <td align="center">
-      <img src="docs/screenshots/screenshot_android_bookmark_list.png" alt="Android — Bookmark list" width="200" />
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Android — Bookmark list" width="200" />
       <br /><em>Android — Bookmark list</em>
     </td>
     <td align="center">
-      <img src="docs/screenshots/screenshot_android_bookmark_reader.png" alt="Android — Reader view" width="200" />
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Android — Reader view" width="200" />
       <br /><em>Android — Reader view</em>
+    </td>
+    <td align="center">
+      <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Android — E-ink settings" width="200" />
+      <br /><em>Android — E-ink settings</em>
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
+    <td align="center" colspan="3">
       <img src="docs/screenshots/screenshot_linux_bookmark_list_and_reader.png" alt="Linux Desktop — Navigation, bookmark list, and reader" width="480" />
       <br /><em>Linux Desktop — Navigation drawer, bookmark list, and reader</em>
     </td>
