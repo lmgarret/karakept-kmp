@@ -114,7 +114,15 @@ For a release build:
 ./gradlew :androidApp:installRelease
 ```
 
-> The release build uses debug signing. For production, configure proper release signing in `composeApp/build.gradle.kts`.
+> Without a keystore, the release build is signed with your debug key. To sign with a real key,
+> set these environment variables before building (configured in `androidApp/build.gradle.kts`):
+>
+> ```bash
+> export KEYSTORE_PATH=/path/to/release.p12
+> export KEYSTORE_PASSWORD=...
+> export KEY_ALIAS=...
+> export KEY_PASSWORD=...   # optional; defaults to KEYSTORE_PASSWORD
+> ```
 
 ### Desktop
 
