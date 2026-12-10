@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://github.com/lmgarret/karakept-kmp/actions/workflows/ci.yml"><img src="https://github.com/lmgarret/karakept-kmp/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+  <a href="https://f-droid.org/packages/com.karakept.app/"><img src="https://img.shields.io/f-droid/v/com.karakept.app" alt="F-Droid" /></a>
 </p>
 
 ---
@@ -53,6 +54,35 @@
 - Offline access with local database
 - System tray on Linux and macOS with quick bookmark creation from clipboard
 - Dark theme with Material 3 dynamic colors
+
+## Install
+
+### Android
+
+<a href="https://f-droid.org/packages/com.karakept.app/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="80" /></a>
+
+Or download the APK from the [latest release](https://github.com/lmgarret/karakept-kmp/releases/latest).
+
+Both are built from the same source and signed with the same key, so you can switch between F-Droid
+and GitHub releases without reinstalling. F-Droid may publish a release a few days after GitHub.
+
+> **Installed a version before 3.0.0?** Those were signed with a different key, so Android refuses
+> to update them. Export a backup (Settings → Sync & Data), uninstall the old app, install the new
+> one and restore the backup.
+
+### macOS
+
+Download the `.dmg` from the [latest release](https://github.com/lmgarret/karakept-kmp/releases/latest).
+
+### Linux
+
+Download the `.flatpak` from the [latest release](https://github.com/lmgarret/karakept-kmp/releases/latest), then:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user Karakept-<version>.flatpak
+flatpak run com.karakept.app
+```
 
 ## Tech Stack
 
