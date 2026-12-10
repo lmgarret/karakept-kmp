@@ -2,7 +2,7 @@
 openapi-generator = "7.28.0"
 agp = "9.5.3"
 android-compileSdk = "37"
-# androidx Compose 1.13 requires compiling the app against 37.1 (checkDebugAarMetadata).
+# androidx Compose 1.13 requires every Android module to compile against 37.1 (checkAarMetadata).
 android-compileSdkMinor = "1"
 android-minSdk = "24"
 android-targetSdk = "35"

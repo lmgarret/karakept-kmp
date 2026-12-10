@@ -111,7 +111,11 @@ kotlin {
 
     android {
         namespace = "com.karakept.app"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         // The launcher aliases, activities and drawables all live here rather than in

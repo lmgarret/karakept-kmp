@@ -17,7 +17,11 @@ kotlin {
 
     android {
         namespace = "com.karakept.core.ui"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
 
         // The reader fonts are Compose resources, which a KMP library ships as Android assets.
