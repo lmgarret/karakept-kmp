@@ -23,7 +23,11 @@ android {
     // that one (it is where MainActivity and the launcher aliases resolve from). The
     // applicationId below is what users and the Play Store see.
     namespace = "com.karakept.app.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.karakept.app"
