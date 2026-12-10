@@ -141,6 +141,34 @@ internal class BookmarkSyncRunner(
      * this call returns 0 immediately without starting a new pipeline.
      * Returns the number of new bookmarks inserted.
      */
+    /**
+     * Stores bookmarks the server returned outside a sync (search hits), so every row action works
+     * on them. Takes no sync key: it fetches nothing and touches no sync state.
+     */
+    suspend fun upsertFetched(
+        server: Server,
+        dtos: List<com.karakept.api.model.Bookmark>,
+        listMembership: Map<String, List<String>> = emptyMap()
+    ) {
+        if (dtos.isEmpty()) return
+        withContext(appDispatchers.io) {
+            BookmarkSyncPipeline(
+                config = SyncConfiguration.Filtered(server),
+                bookmarkDao = bookmarkDao,
+                assetDao = assetDao,
+                remoteDataSource = remoteDataSource,
+                bookmarkActionsRepository = bookmarkActionsRepository,
+                settingsRepository = settingsRepository,
+                highlightRepository = highlightRepository,
+                imageCacheManager = imageCacheManager,
+                listDao = listDao,
+                syncProgress = MutableStateFlow(com.karakept.app.data.model.SyncProgress.Idle),
+                fetchRemoteContent = contentSync::fetchRemoteContent,
+                cacheHeroAssetsForBookmark = assetCache::cacheHeroAssets
+            ).commitFetched(dtos, listMembership)
+        }
+    }
+
     suspend fun executeSyncPipeline(
         config: SyncConfiguration,
         forceProgressPull: Boolean = false
