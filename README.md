@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="composeApp/src/commonMain/composeResources/drawable/icon.png" alt="Karakept" width="128" height="128" />
+  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="Karakept — Your Karakeep bookmarks, offline, on any screen" width="720" />
 </p>
-
-<h1 align="center">Karakept</h1>
 
 <p align="center">
   A Kotlin Multiplatform client for <a href="https://github.com/karakeep-app/karakeep">Karakeep</a> — manage your bookmarks on Android, MacOS and Linux Desktop.
