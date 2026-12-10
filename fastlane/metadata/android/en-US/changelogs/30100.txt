@@ -1,0 +1,2 @@
+- Search your Karakeep server from any bookmark view, with removable filter chips. Offline, search still works on your device.
+- Fixed the default list not expanding in the drawer when the app starts.
