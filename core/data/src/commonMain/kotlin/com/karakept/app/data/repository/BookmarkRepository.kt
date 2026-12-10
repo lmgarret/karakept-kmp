@@ -16,14 +16,17 @@ import com.karakept.app.data.model.FilterConfig
 import com.karakept.app.data.model.FilterStatus
 import com.karakept.app.data.model.ListSyncStatus
 import com.karakept.app.data.model.Server
+import com.karakept.app.data.model.ServerSearchHits
 import com.karakept.app.data.model.SortOption
 import com.karakept.app.data.model.SyncStrategy
 import com.karakept.app.domain.OfflineRetention
+import com.karakept.app.domain.SearchQueryUtils
 import com.karakept.app.data.local.entity.isRetired
 import com.karakept.app.data.model.SyncKey
 import com.karakept.app.data.remote.RemoteDataSource
 import com.karakept.app.utils.AppDispatchers
 import com.karakept.app.utils.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class BookmarkRepository internal constructor(
     private val bookmarkDao: BookmarkDao,
@@ -315,6 +319,74 @@ class BookmarkRepository internal constructor(
         limit: Int = SEARCH_RESULT_LIMIT
     ): List<Bookmark> = viewQueries.searchBookmarks(server, filter, query, limit).toBookmarks()
 
+    /**
+     * The server's full-text hits for [query] within [scope], most relevant first, or null when
+     * the server cannot answer — offline mode, or a failed request — and the caller should search
+     * locally instead. Hits the table does not hold yet are stored first, so every row action
+     * works on them.
+     */
+    suspend fun fetchServerSearchHits(
+        server: Server,
+        scope: FilterConfig,
+        query: String,
+        listNames: Map<String, String>
+    ): ServerSearchHits? = withContext(appDispatchers.io) {
+        if (settingsRepository.offlineMode.first()) return@withContext null
+        // Capped as a whole, retries included: past this the local search answers instead. The
+        // shared client's budgets are sized for syncs, and would hold the results for a minute.
+        val dtos = try {
+            withTimeoutOrNull(SERVER_SEARCH_TIMEOUT_MS) {
+                remoteDataSource.searchBookmarks(
+                    server,
+                    SearchQueryUtils.buildServerQuery(query, scope, listNames),
+                    SERVER_SEARCH_LIMIT
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.w("BookmarkRepo", "Server search failed, searching locally: ${e.message}")
+            null
+        } ?: return@withContext null
+        try {
+            val ids = dtos.mapNotNull { it.id }
+            val known = bookmarkDao.getBookmarksByRemoteIds(server.id, ids).mapTo(HashSet()) { it.remoteId }
+            val unknown = dtos.filter { it.id != null && it.id !in known }
+            syncRunner.upsertFetched(server, unknown, manualListsOf(server, unknown))
+            ServerSearchHits(ids)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.e("BookmarkRepo", "Storing search hits failed, searching locally: ${e.message}", e)
+            null
+        }
+    }
+
+    /**
+     * The manual lists each of [bookmarks] is in, for rows search is about to insert: without
+     * them a hit would never match a list-scoped search. Smart lists are not in this answer and
+     * are not written here (see AGENTS.md, "List membership"). Only bookmarks the table does not
+     * hold come through here, which outside a sync's gap is none.
+     */
+    private suspend fun manualListsOf(
+        server: Server,
+        bookmarks: List<com.karakept.api.model.Bookmark>
+    ): Map<String, List<String>> = bookmarks.mapNotNull { dto ->
+        val id = dto.id ?: return@mapNotNull null
+        try {
+            id to remoteDataSource.fetchListsForBookmark(server, id).mapNotNull { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.w("BookmarkRepo", "Couldn't read lists of search hit $id: ${e.message}")
+            null
+        }
+    }.toMap()
+
+    /** [hits] as rows of [scope]'s view, in the server's order. */
+    suspend fun readSearchHits(server: Server, scope: FilterConfig, hits: ServerSearchHits): List<Bookmark> =
+        viewQueries.readSearchHits(server.id, scope, hits.remoteIds).toBookmarks()
+
     suspend fun countBookmarksBefore(
         server: Server,
         filter: FilterConfig,
@@ -346,6 +418,12 @@ class BookmarkRepository internal constructor(
 
     companion object {
         internal const val SEARCH_RESULT_LIMIT = BookmarkViewQueries.SEARCH_RESULT_LIMIT
+
+        /** Server hits per search: one page, ranked, so deeper pages are rarely worth a request. */
+        internal const val SERVER_SEARCH_LIMIT = 100
+
+        /** How long a server search may take, retries included, before the local search answers. */
+        internal const val SERVER_SEARCH_TIMEOUT_MS = 8_000L
 
         /**
          * Minimum gap between two reading-progress passes triggered by list/filter syncs.

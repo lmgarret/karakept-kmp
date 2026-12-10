@@ -201,6 +201,7 @@ fun BookmarkCardLayout(
                             } else {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
+                            BookmarkStateMarkers(bookmark)
                             if (showUrl && !bookmark.url.isNullOrBlank() && urlPosition == UrlPosition.METADATA_ROW) {
                                 UrlDisplay(url = bookmark.url, urlDisplayMode = urlDisplayMode, urlIconMode = urlIconMode, iconSize = faviconByLinkSize, faviconPainter = faviconPainter, modifier = Modifier.padding(end = 8.dp))
                             }

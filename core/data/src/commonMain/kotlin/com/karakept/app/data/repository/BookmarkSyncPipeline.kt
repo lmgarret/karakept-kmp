@@ -148,16 +148,7 @@ internal class BookmarkSyncPipeline(
         syncProgress.value = com.karakept.app.data.model.SyncProgress.Starting
         onProgress?.invoke(ListSyncStatus.FetchingMetadata())
         val processedIds = processPendingActions()
-
-        // Snapshot local state once. Each page is diffed against this map and the map is
-        // updated in place, so streaming doesn't turn one table read into one per page.
-        val localRows = bookmarkDao.getBookmarksForServerWithContentInfo(config.server.id)
-        existingByRemoteId = localRows.associateByTo(mutableMapOf()) { it.remoteId }
-        ignoredIds = processedIds +
-            bookmarkActionsRepository.getPendingActionBookmarkIds(config.server.id).toSet()
-        syncStrategy = settingsRepository.contentSyncStrategy.first()
-        retentionDays = settingsRepository.activeOfflineRetentionDays.firstOrNull()
-        startedAt = System.currentTimeMillis()
+        loadLocalState(processedIds)
 
         // Phases 2 + 4 + 4.6, fused and streamed: each page is committed as it arrives so
         // the list on screen converges after one round trip instead of after the whole
@@ -239,6 +230,38 @@ internal class BookmarkSyncPipeline(
         syncProgress.value = com.karakept.app.data.model.SyncProgress.Idle
 
         return newCount
+    }
+
+    /**
+     * Commits bookmarks fetched elsewhere — search hits — as one page of a sync would, and
+     * nothing more: no queue push, no list membership, no enrichment, no progress reporting.
+     * A bookmark with a queued local action is left alone — not updated, and not inserted either,
+     * since a sync pushes the queue first and search does not: a queued delete would otherwise come
+     * back. [listMembership] (remoteId → list ids) is what a new row is stored with.
+     */
+    suspend fun commitFetched(
+        dtos: List<com.karakept.api.model.Bookmark>,
+        listMembership: Map<String, List<String>> = emptyMap()
+    ): List<BookmarkEntity> {
+        if (dtos.isEmpty()) return emptyList()
+        loadLocalState(processedIds = emptySet())
+        val committable = dtos.filter { it.id !in ignoredIds }
+        if (committable.isEmpty()) return emptyList()
+        val (committed, _) = commitPage(mapToEntities(committable, listMembership))
+        insertAssetMetadata(committable, committed)
+        return committed
+    }
+
+    // Snapshot local state once. Each page is diffed against this map and the map is
+    // updated in place, so streaming doesn't turn one table read into one per page.
+    private suspend fun loadLocalState(processedIds: Set<String>) {
+        val localRows = bookmarkDao.getBookmarksForServerWithContentInfo(config.server.id)
+        existingByRemoteId = localRows.associateByTo(mutableMapOf()) { it.remoteId }
+        ignoredIds = processedIds +
+            bookmarkActionsRepository.getPendingActionBookmarkIds(config.server.id).toSet()
+        syncStrategy = settingsRepository.contentSyncStrategy.first()
+        retentionDays = settingsRepository.activeOfflineRetentionDays.firstOrNull()
+        startedAt = System.currentTimeMillis()
     }
 
     // Phase 1: Process Pending Actions

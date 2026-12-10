@@ -287,6 +287,11 @@ own width without a subcomposition, and doing that per row in a `LazyColumn` is 
 A row wrapper (`SwipeableBookmarkItem`, `QuickActionBookmarkItem`) takes `flat` so the row goes
 full-bleed and its divider reaches both edges.
 
+**`BookmarkStateMarkers`** (`ui/components/bookmark/BookmarkStateMarkers.kt`) puts small archived
+and favorite icons in a row's metadata band, only under `LocalShowBookmarkStateMarkers` — which
+search results provide, because they mix every view (see `docs/search.md`). Off everywhere else:
+inside a view, the view already says it.
+
 ### List membership
 
 **`ListMembershipDialog`** (`ui/components/ListMembershipDialog.kt`)

@@ -268,6 +268,12 @@ internal fun MainScreenTopBar(
                         Icon(AppIcons.Default.Close, contentDescription = "Clear search")
                     }
                 }
+                // Edits the search's scope, not the view's filter: the same panel either way.
+                IconButton(onClick = onFilterClick) {
+                    BadgedBox(badge = { if (hasActiveFilter) Badge() }) {
+                        Icon(AppIcons.Default.FilterList, contentDescription = "Filter search")
+                    }
+                }
             } else {
                 IconButton(onClick = onSearchClick) {
                     Icon(AppIcons.Default.Search, contentDescription = "Search")

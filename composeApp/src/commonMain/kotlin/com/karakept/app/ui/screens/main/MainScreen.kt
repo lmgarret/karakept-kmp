@@ -163,15 +163,20 @@ object MainScreen : NavKey {
         val isSelectionMode by screenModel.isSelectionMode.collectAsState()
         val selectedBookmarkIds by screenModel.selectedBookmarkIds.collectAsState()
 
-        val hasActiveFilter = currentFilter.tags.isNotEmpty() ||
-            currentFilter.lists.isNotEmpty() ||
-            currentFilter.status != com.karakept.app.data.model.FilterStatus.ALL
+        val searchScopeChips by screenModel.searchScopeChips.collectAsState()
+        val filterPanelFilter by screenModel.filterPanelFilter.collectAsState()
 
         var showFilterDialog by remember { mutableStateOf(false) }
         var showAddBookmarkDialog by remember { mutableStateOf(false) }
         var renameListTarget by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
         val pendingBookmarkRemoteIds by screenModel.pendingBookmarkRemoteIds.collectAsState()
-        var isSearchActive by remember { mutableStateOf(false) }
+        // Search is open exactly while it has a scope, so anything that closes it in the model — a
+        // drawer pick, a tag tapped on a row — closes the search field with it.
+        val searchScope by screenModel.searchScope.collectAsState()
+        val isSearchActive = searchScope != null
+        val hasActiveFilter = if (isSearchActive) searchScopeChips.isNotEmpty() else (currentFilter.tags.isNotEmpty() ||
+            currentFilter.lists.isNotEmpty() ||
+            currentFilter.status != com.karakept.app.data.model.FilterStatus.ALL)
         var selectedBookmarkForActions by remember { mutableStateOf<com.karakept.app.data.model.Bookmark?>(null) }
         var showBatchDeleteConfirm by remember { mutableStateOf(false) }
         var showBatchListPicker by remember { mutableStateOf(false) }
@@ -344,9 +349,9 @@ object MainScreen : NavKey {
                     isDrawerVisible = isDrawerVisible, hasActiveFilter = hasActiveFilter, serverUrl = servers.firstOrNull()?.url,
                     screenModel = screenModel, snackbarManager = snackbarManager, scope = scope, uriHandler = uriHandler,
                     onMenuClick = onMenuClick, onFilterClick = { showFilterDialog = true },
-                    onSearchClick = { isSearchActive = true },
+                    onSearchClick = { screenModel.openSearch() },
                     onSearchQueryChange = { screenModel.updateSearchQuery(it) },
-                    onSearchClose = { isSearchActive = false; screenModel.clearSearch() },
+                    onSearchClose = { screenModel.clearSearch() },
                     contextMenuLists = lists,
                     contextMenuTags = allAvailableTags,
                     onBookmarkClick = onBookmarkClick,
@@ -477,7 +482,7 @@ object MainScreen : NavKey {
         com.karakept.app.ui.components.BackHandler(enabled = isReaderFullscreen) { isReaderFullscreen = false }
         com.karakept.app.ui.components.BackHandler(enabled = showHighlights && !isExpandedLayout) { showHighlights = false }
         com.karakept.app.ui.components.BackHandler(enabled = isSelectionMode) { screenModel.clearSelection() }
-        com.karakept.app.ui.components.BackHandler(enabled = isSearchActive) { isSearchActive = false; screenModel.clearSearch() }
+        com.karakept.app.ui.components.BackHandler(enabled = isSearchActive) { screenModel.clearSearch() }
         com.karakept.app.ui.components.BackHandler(enabled = showFilterDialog) { showFilterDialog = false }
         com.karakept.app.ui.components.BackHandler(enabled = tagFilterSourceBookmarkId != null && !showFilterDialog) {
             val sourceId = screenModel.consumeTagFilterSource(); screenModel.clearFilter()
@@ -488,8 +493,8 @@ object MainScreen : NavKey {
         if (!isExpandedLayout) {
             MainScreenFilterOverlay(
                 showFilterDialog = showFilterDialog, onDismissFilter = { showFilterDialog = false },
-                currentFilter = currentFilter, topTagsWithCounts = topTagsWithCounts, allAvailableTags = allAvailableTags,
-                lists = lists, onFilterChange = { screenModel.applyFilter(it) }, onFilterReset = { screenModel.applyFilter(FilterConfig()) }
+                currentFilter = filterPanelFilter, topTagsWithCounts = topTagsWithCounts, allAvailableTags = allAvailableTags,
+                lists = lists, onFilterChange = { screenModel.applyPanelFilter(it) }, onFilterReset = { screenModel.resetPanelFilter() }
             )
         }
 

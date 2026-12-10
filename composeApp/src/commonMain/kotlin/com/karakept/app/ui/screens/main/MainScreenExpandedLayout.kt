@@ -336,18 +336,15 @@ fun MainScreenExpandedLayout(
             color = MaterialTheme.colorScheme.surface
         ) {
             if (showFilterDialog) {
+                val filterPanelFilter by screenModel.filterPanelFilter.collectAsState()
                 FilterSidePanel(
-                    currentFilter = currentFilter,
+                    currentFilter = filterPanelFilter,
                     availableTags = topTagsWithCounts,
                     allTags = allAvailableTags,
                     availableLists = lists,
                     onDismiss = { onShowFilterDialogChanged(false) },
-                    onFilterChange = { filter ->
-                        screenModel.applyFilter(filter)
-                    },
-                    onReset = {
-                        screenModel.applyFilter(FilterConfig())
-                    }
+                    onFilterChange = { filter -> screenModel.applyPanelFilter(filter) },
+                    onReset = { screenModel.resetPanelFilter() }
                 )
             } else {
                 val currentBookmarkId = selectedBookmarkId

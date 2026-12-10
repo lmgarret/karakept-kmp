@@ -5,9 +5,11 @@ import com.karakept.app.data.model.BookmarkCursor
 import com.karakept.app.data.model.BookmarkViewKey
 import com.karakept.app.data.model.BookmarkWindow
 import com.karakept.app.data.model.FilterConfig
+import com.karakept.app.data.model.SearchSource
 import com.karakept.app.data.model.Server
 import com.karakept.app.data.repository.BookmarkRepository
 import com.karakept.app.utils.AppLogger
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -36,8 +39,19 @@ internal class BookmarkListPager(
     private val effectiveFilter: StateFlow<FilterConfig>,
     private val effectiveFilterNow: () -> FilterConfig,
     private val listVersion: StateFlow<Int>,
-    private val pageSize: Int = PAGE_SIZE
+    private val pageSize: Int = PAGE_SIZE,
+    private val listNames: () -> Map<String, String> = { emptyMap() }
 ) {
+
+    private val _searchSource = MutableStateFlow<SearchSource?>(null)
+
+    /** Where the search results on screen came from; meaningless while no search is running. */
+    val searchSource: StateFlow<SearchSource?> = _searchSource
+
+    private val _isSearching = MutableStateFlow(false)
+
+    /** True while the server is being asked for a search's hits. */
+    val isSearching: StateFlow<Boolean> = _isSearching
 
     // Which slots the list is showing, reported by it so their pages can be read. The list is
     // sized by the view, so this is a position in the view and not in what has been loaded.
@@ -89,8 +103,8 @@ internal class BookmarkListPager(
      * committed — reappear correctly here: the pages on screen are read again. The visible span
      * only asks for anything when it crosses a page boundary.
      */
-    fun window(query: String): Flow<BookmarkWindow> =
-        if (query.isBlank()) pagedWindow() else searchWindow(query)
+    fun window(query: String, searchScope: FilterConfig? = null): Flow<BookmarkWindow> =
+        if (query.isBlank()) pagedWindow() else searchWindow(query, searchScope)
 
     private fun pagedWindow(): Flow<BookmarkWindow> =
         combine(selectedServer, effectiveFilter) { server, filter -> server?.let { it to filter } }
@@ -202,21 +216,42 @@ internal class BookmarkListPager(
      * Search results, which are not a paged view: they are a bounded list the user scans, so
      * every row is on hand at once.
      *
-     * Matched by the database. It used to be matched in Kotlin over a resident copy of the whole
-     * table, which is the copy this work removes; see BookmarkRepository.searchBookmarks for the
-     * one narrowing that comes with the move.
+     * The server is asked once per query and scope, [SEARCH_DEBOUNCE_MS] after typing stops; a
+     * newer query cancels an older one in flight, so a late answer never lands. Its hits are then
+     * read from the table — again on every write, so a row edited while on screen updates, or
+     * leaves the results if it leaves the scope — without asking the server again. When the server
+     * cannot answer, the table is searched instead, on titles, links and descriptions only.
+     *
+     * [searchScope] is what the search covers; null searches the view on screen.
      */
-    private fun searchWindow(query: String): Flow<BookmarkWindow> =
-        combine(selectedServer, effectiveFilter) { server, filter -> server?.let { it to filter } }
+    private fun searchWindow(query: String, searchScope: FilterConfig?): Flow<BookmarkWindow> =
+        combine(selectedServer, effectiveFilter) { server, filter -> server?.let { it to (searchScope ?: filter) } }
+            .distinctUntilChanged()
             .flatMapLatest { request ->
                 if (request == null) return@flatMapLatest flowOf(BookmarkWindow.EMPTY)
-                val (server, filter) = request
-                // Re-run when the table changes, so a row edited while a search is on screen
-                // updates there too.
-                bookmarkRepository.countBookmarksForViewFlow(server, filter).mapLatest {
-                    val matches = bookmarkRepository.searchBookmarks(server, filter, query)
-                    BookmarkWindow.dense(matches, pageSize = pageSize)
-                        .copy(view = BookmarkViewKey(server.id, filter))
+                val (server, scope) = request
+                flow {
+                    delay(SEARCH_DEBOUNCE_MS)
+                    _isSearching.value = true
+                    val hits = try {
+                        bookmarkRepository.fetchServerSearchHits(server, scope, query, listNames())
+                    } finally {
+                        _isSearching.value = false
+                    }
+                    emit(hits)
+                }.flatMapLatest { hits ->
+                    _searchSource.value = if (hits != null) SearchSource.SERVER else SearchSource.LOCAL
+                    bookmarkRepository.countBookmarksForViewFlow(server, scope).mapLatest {
+                        val matches =
+                            if (hits != null) bookmarkRepository.readSearchHits(server, scope, hits)
+                            else bookmarkRepository.searchBookmarks(server, scope, query)
+                        BookmarkWindow.dense(matches, pageSize = pageSize)
+                            .copy(view = BookmarkViewKey(server.id, scope))
+                    }
                 }
             }
+
+    companion object {
+        const val SEARCH_DEBOUNCE_MS = 400L
+    }
 }

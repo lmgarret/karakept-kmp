@@ -1,5 +1,11 @@
 package com.karakept.app.ui.screens.main
 
+import com.karakept.app.ui.components.bookmark.LocalShowBookmarkStateMarkers
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -152,6 +158,9 @@ fun MainScreenScaffoldContent(
     onTopBookmarkVisible: (String) -> Unit = {}
 ) {
     val pageTurnDispatcher = koinInject<PageTurnDispatcher>()
+    val searchScopeChips by screenModel.searchScopeChips.collectAsState()
+    val searchSource by screenModel.searchSource.collectAsState()
+    val isSearching by screenModel.isSearching.collectAsState()
     Scaffold(
         modifier = Modifier.fillMaxSize().onKeyEvent { keyEvent ->
             if (activeBookmarkId == null && !isSearchActive &&
@@ -176,47 +185,58 @@ fun MainScreenScaffoldContent(
             }
         },
         topBar = {
-            MainScreenTopBar(
-                offlineMode = offlineMode,
-                onMenuClick = onMenuClick,
-                onFilterClick = onFilterClick,
-                onRefreshClick = { screenModel.syncBookmarks() },
-                onOfflineBadgeClick = {
-                    navigateTo(com.karakept.app.ui.screens.settings.SyncDataSettingsScreen(highlightOfflineMode = true))
-                },
-                isDesktop = isDesktop,
-                isSyncing = isSyncing,
-                isExpandedLayout = isExpandedLayout,
-                isDrawerVisible = isDrawerVisible,
-                hasActiveFilter = hasActiveFilter,
-                isSearchActive = isSearchActive,
-                searchQuery = searchQuery,
-                onSearchClick = onSearchClick,
-                onSearchQueryChange = onSearchQueryChange,
-                onSearchClose = onSearchClose,
-                isSelectionMode = isSelectionMode,
-                selectedCount = selectedBookmarkIds.size,
-                allSelected = selectedBookmarkIds.size == bookmarks.size && bookmarks.isNotEmpty(),
-                onClearSelection = { screenModel.clearSelection() },
-                onSelectAll = {
-                    if (selectedBookmarkIds.size == bookmarks.size) screenModel.clearSelection()
-                    else screenModel.selectAll()
-                },
-                onBatchMarkRead = { screenModel.batchMarkRead() },
-                onBatchMarkUnread = { screenModel.batchMarkUnread() },
-                onBatchArchive = { screenModel.batchArchive() },
-                onBatchUnarchive = { screenModel.batchUnarchive() },
-                onBatchFavourite = { screenModel.batchFavourite() },
-                onBatchUnfavourite = { screenModel.batchUnfavourite() },
-                onBatchSetTags = onShowBatchTagEditor,
-                onBatchEditLists = onShowBatchListPicker,
-                onBatchDelete = onShowBatchDeleteConfirm,
-                aiCapabilities = aiCapabilities,
-                selectedViaSelectAll = selectedViaSelectAll,
-                aiBatchProgress = aiBatchProgress,
-                onBatchAiAction = onShowBatchAiConfirm,
-                onCancelAiBatch = { screenModel.cancelAiBatchAction() }
-            )
+            Column {
+                MainScreenTopBar(
+                    offlineMode = offlineMode,
+                    onMenuClick = onMenuClick,
+                    onFilterClick = onFilterClick,
+                    onRefreshClick = { screenModel.syncBookmarks() },
+                    onOfflineBadgeClick = {
+                        navigateTo(com.karakept.app.ui.screens.settings.SyncDataSettingsScreen(highlightOfflineMode = true))
+                    },
+                    isDesktop = isDesktop,
+                    isSyncing = isSyncing,
+                    isExpandedLayout = isExpandedLayout,
+                    isDrawerVisible = isDrawerVisible,
+                    hasActiveFilter = hasActiveFilter,
+                    isSearchActive = isSearchActive,
+                    searchQuery = searchQuery,
+                    onSearchClick = onSearchClick,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchClose = onSearchClose,
+                    isSelectionMode = isSelectionMode,
+                    selectedCount = selectedBookmarkIds.size,
+                    allSelected = selectedBookmarkIds.size == bookmarks.size && bookmarks.isNotEmpty(),
+                    onClearSelection = { screenModel.clearSelection() },
+                    onSelectAll = {
+                        if (selectedBookmarkIds.size == bookmarks.size) screenModel.clearSelection()
+                        else screenModel.selectAll()
+                    },
+                    onBatchMarkRead = { screenModel.batchMarkRead() },
+                    onBatchMarkUnread = { screenModel.batchMarkUnread() },
+                    onBatchArchive = { screenModel.batchArchive() },
+                    onBatchUnarchive = { screenModel.batchUnarchive() },
+                    onBatchFavourite = { screenModel.batchFavourite() },
+                    onBatchUnfavourite = { screenModel.batchUnfavourite() },
+                    onBatchSetTags = onShowBatchTagEditor,
+                    onBatchEditLists = onShowBatchListPicker,
+                    onBatchDelete = onShowBatchDeleteConfirm,
+                    aiCapabilities = aiCapabilities,
+                    selectedViaSelectAll = selectedViaSelectAll,
+                    aiBatchProgress = aiBatchProgress,
+                    onBatchAiAction = onShowBatchAiConfirm,
+                    onCancelAiBatch = { screenModel.cancelAiBatchAction() }
+                )
+                if (isSearchActive) {
+                    SearchScopeBar(
+                        chips = searchScopeChips,
+                        source = searchSource,
+                        isSearching = isSearching,
+                        onRemoveChip = { screenModel.removeSearchScopeChip(it) },
+                        onEditScope = onFilterClick
+                    )
+                }
+            }
         },
         floatingActionButton = {
             if (!isDesktop && !offlineMode && !isSelectionMode) {
@@ -248,97 +268,101 @@ fun MainScreenScaffoldContent(
                     }
                 }
         ) {
-            BookmarkListContent(
-                window = window,
-                isSyncing = isSyncing,
-                syncProgress = syncProgress,
-                isLoadingMore = if (isSearchActive) false else isLoadingMore,
-                isLoadingInitialPage = if (isSearchActive) false else isLoadingInitialPage,
-                showScrollCursor = showScrollCursor,
-                sortOption = sortOption,
-                // The search pipeline holds its whole result set, so the list is its own total
-                // and its own index; the paginated one holds a window, and takes both from the
-                // filtered view.
-                totalBookmarkCount =
-                    if (searchQuery.isNotBlank()) bookmarks.size else totalBookmarkCount,
-                bookmarkAtIndex = bookmarkAtIndex,
-                display = displayConfig,
-                swipeLeftAction = swipeLeftAction,
-                swipeRightAction = swipeRightAction,
-                swipeLeftConfig = customSwipeActionConfigs.find { it.id == swipeLeftConfigId },
-                swipeRightConfig = customSwipeActionConfigs.find { it.id == swipeRightConfigId },
-                showReadingProgress = trackReadingProgress,
-                offlineMode = offlineMode,
-                pendingBookmarkRemoteIds = pendingBookmarkRemoteIds,
-                isSelectionMode = isSelectionMode,
-                selectedBookmarkIds = selectedBookmarkIds,
-                activeBookmarkId = activeBookmarkId,
-                // A non-null activeBookmarkId means the wide layout has the reader pane open
-                // beside the list; the reader takes the page buttons then.
-                pageTurnEnabled = activeBookmarkId == null,
-                rowActionMode = rowActionMode,
-                onBookmarkSelectionToggle = { bookmark ->
-                    screenModel.toggleBookmarkSelection(bookmark)
-                },
-                listState = listState,
-                isDesktop = isDesktop,
-                contextMenuLists = contextMenuLists,
-                contextMenuAiCapabilities = aiCapabilities,
-                contextMenuTags = contextMenuTags,
-                onBookmarkClick = onBookmarkClick,
-                onBookmarkLongClick = onBookmarkLongClick,
-                serverUrl = serverUrl,
-                onSwipeAction = onSwipeAction,
-                onRefresh = { if (!offlineMode) screenModel.syncBookmarks() },
-                onVisibleSlotsChanged = { screenModel.reportVisibleSlots(it) },
-                onBookmarksVisible = { ids -> screenModel.onBookmarksVisible(ids) },
-                onCtrlClick = if (isDesktop) { bookmark ->
-                    if (!isSelectionMode) {
-                        screenModel.enterSelectionMode(bookmark)
-                    } else {
+            // Search mixes every view, so its rows say which are archived or favorited.
+            CompositionLocalProvider(LocalShowBookmarkStateMarkers provides searchQuery.isNotBlank()) {
+                BookmarkListContent(
+                    window = window,
+                    isSyncing = isSyncing,
+                    syncProgress = syncProgress,
+                    isLoadingMore = if (isSearchActive) false else isLoadingMore,
+                    isLoadingInitialPage = if (isSearchActive) false else isLoadingInitialPage,
+                    showScrollCursor = showScrollCursor,
+                    sortOption = sortOption,
+                    // The search pipeline holds its whole result set, so the list is its own total
+                    // and its own index; the paginated one holds a window, and takes both from the
+                    // filtered view.
+                    totalBookmarkCount =
+                        if (searchQuery.isNotBlank()) bookmarks.size else totalBookmarkCount,
+                    bookmarkAtIndex = bookmarkAtIndex,
+                    display = displayConfig,
+                    swipeLeftAction = swipeLeftAction,
+                    swipeRightAction = swipeRightAction,
+                    swipeLeftConfig = customSwipeActionConfigs.find { it.id == swipeLeftConfigId },
+                    swipeRightConfig = customSwipeActionConfigs.find { it.id == swipeRightConfigId },
+                    showReadingProgress = trackReadingProgress,
+                    offlineMode = offlineMode,
+                    pendingBookmarkRemoteIds = pendingBookmarkRemoteIds,
+                    isSelectionMode = isSelectionMode,
+                    selectedBookmarkIds = selectedBookmarkIds,
+                    activeBookmarkId = activeBookmarkId,
+                    // A non-null activeBookmarkId means the wide layout has the reader pane open
+                    // beside the list; the reader takes the page buttons then.
+                    pageTurnEnabled = activeBookmarkId == null,
+                    rowActionMode = rowActionMode,
+                    onBookmarkSelectionToggle = { bookmark ->
                         screenModel.toggleBookmarkSelection(bookmark)
-                    }
-                } else null,
-                onShiftClick = if (isDesktop) { index ->
-                    if (!isSelectionMode) {
-                        screenModel.enterSelectionModeWithRange(index)
-                    } else {
-                        screenModel.selectRange(index)
-                    }
-                } else null,
-                onContextMenuAction = if (isDesktop) { bookmark, action ->
-                    when (action) {
-                        is BookmarkAction.ToggleArchive -> screenModel.toggleBookmarkArchive(bookmark)
-                        is BookmarkAction.ToggleFavorite -> screenModel.toggleBookmarkFavorite(bookmark)
-                        is BookmarkAction.ToggleRead -> screenModel.toggleBookmarkRead(bookmark)
-                        is BookmarkAction.Delete -> screenModel.deleteBookmark(bookmark)
-                        is BookmarkAction.Share -> {
-                            com.karakept.app.utils.ShareUtils.shareText(bookmark.url, bookmark.title)
+                    },
+                    listState = listState,
+                    isDesktop = isDesktop,
+                    contextMenuLists = contextMenuLists,
+                    contextMenuAiCapabilities = aiCapabilities,
+                    contextMenuTags = contextMenuTags,
+                    onBookmarkClick = onBookmarkClick,
+                    onBookmarkLongClick = onBookmarkLongClick,
+                    serverUrl = serverUrl,
+                    onSwipeAction = onSwipeAction,
+                    onRefresh = { if (!offlineMode) screenModel.syncBookmarks() },
+                    onVisibleSlotsChanged = { screenModel.reportVisibleSlots(it) },
+                    onBookmarksVisible = { ids -> screenModel.onBookmarksVisible(ids) },
+                    onCtrlClick = if (isDesktop) { bookmark ->
+                        if (!isSelectionMode) {
+                            screenModel.enterSelectionMode(bookmark)
+                        } else {
+                            screenModel.toggleBookmarkSelection(bookmark)
                         }
-                        is BookmarkAction.OpenInBrowser -> {
-                            try {
-                                uriHandler.openUri(bookmark.url)
-                                scope.launch { snackbarManager.showSnackbar("Opening in browser") }
-                            } catch (e: Exception) {
-                                scope.launch { snackbarManager.showSnackbar("Could not open link") }
+                    } else null,
+                    onShiftClick = if (isDesktop) { index ->
+                        if (!isSelectionMode) {
+                            screenModel.enterSelectionModeWithRange(index)
+                        } else {
+                            screenModel.selectRange(index)
+                        }
+                    } else null,
+                    onContextMenuAction = if (isDesktop) { bookmark, action ->
+                        when (action) {
+                            is BookmarkAction.ToggleArchive -> screenModel.toggleBookmarkArchive(bookmark)
+                            is BookmarkAction.ToggleFavorite -> screenModel.toggleBookmarkFavorite(bookmark)
+                            is BookmarkAction.ToggleRead -> screenModel.toggleBookmarkRead(bookmark)
+                            is BookmarkAction.Delete -> screenModel.deleteBookmark(bookmark)
+                            is BookmarkAction.Share -> {
+                                com.karakept.app.utils.ShareUtils.shareText(bookmark.url, bookmark.title)
                             }
-                        }
-                        is BookmarkAction.Select -> screenModel.enterSelectionMode(bookmark)
-                        is BookmarkAction.UpdateLists -> screenModel.updateBookmarkLists(listOf(bookmark), action.change)
-                        is BookmarkAction.UpdateTags -> {
-                            val oldTags = bookmark.tags.split(",").filter { it.isNotBlank() }
-                            screenModel.updateBookmarkTags(bookmark, action.tags)
-                            scope.undoableAction(snackbarManager, "Tags updated") {
-                                screenModel.updateBookmarkTags(bookmark, oldTags)
+                            is BookmarkAction.OpenInBrowser -> {
+                                try {
+                                    uriHandler.openUri(bookmark.url)
+                                    scope.launch { snackbarManager.showSnackbar("Opening in browser") }
+                                } catch (e: Exception) {
+                                    scope.launch { snackbarManager.showSnackbar("Could not open link") }
+                                }
                             }
+                            is BookmarkAction.Select -> screenModel.enterSelectionMode(bookmark)
+                            is BookmarkAction.UpdateLists -> screenModel.updateBookmarkLists(listOf(bookmark), action.change)
+                            is BookmarkAction.UpdateTags -> {
+                                val oldTags = bookmark.tags.split(",").filter { it.isNotBlank() }
+                                screenModel.updateBookmarkTags(bookmark, action.tags)
+                                scope.undoableAction(snackbarManager, "Tags updated") {
+                                    screenModel.updateBookmarkTags(bookmark, oldTags)
+                                }
+                            }
+                            is BookmarkAction.Summarize -> screenModel.runAiAction(bookmark, AiAction.SUMMARIZE)
+                            is BookmarkAction.RetagWithAi -> screenModel.runAiAction(bookmark, AiAction.RETAG)
                         }
-                        is BookmarkAction.Summarize -> screenModel.runAiAction(bookmark, AiAction.SUMMARIZE)
-                        is BookmarkAction.RetagWithAi -> screenModel.runAiAction(bookmark, AiAction.RETAG)
-                    }
-                } else null,
-                newBookmarksAbove = newBookmarksAbove,
-                onClearNewBookmarksAbove = onClearNewBookmarksAbove,
-            )
+                    } else null,
+                    newBookmarksAbove = newBookmarksAbove,
+                    onClearNewBookmarksAbove = onClearNewBookmarksAbove,
+                )
+            }
+            SearchBusyOverlay(isSearching = isSearching, modifier = Modifier.align(Alignment.Center))
         }
     }
 }
