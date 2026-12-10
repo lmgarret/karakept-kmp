@@ -36,6 +36,24 @@ internal suspend fun RemoteApiContext.fetchBookmarks(
     }
 }
 
+internal suspend fun RemoteApiContext.searchBookmarks(
+    server: Server,
+    query: String,
+    limit: Int
+): List<Bookmark> = guardedCall {
+    try {
+        bookmarksApi(server).bookmarksSearchGet(
+            q = query,
+            sortOrder = BookmarksApi.SortOrderBookmarksSearchGet.RELEVANCE,
+            limit = limit.toDouble(),
+            cursor = null,
+            includeContent = false
+        ).checkedBody().bookmarks ?: emptyList()
+    } catch (e: Exception) {
+        throw ApiException("Error searching bookmarks: ${e.message}", e)
+    }
+}
+
 internal suspend fun RemoteApiContext.fetchBookmark(server: Server, bookmarkId: String, includeContent: Boolean): Bookmark = guardedCall {
     try {
         bookmarksApi(server).bookmarksBookmarkIdGet(bookmarkId, includeContent).checkedBody()

@@ -33,6 +33,9 @@ internal class RemoteDataSource(
         favourited: Boolean? = null
     ): PaginatedBookmarks = api.fetchBookmarks(server, cursor, limit, includeContent, archived, favourited)
 
+    suspend fun searchBookmarks(server: Server, query: String, limit: Int): List<Bookmark> =
+        api.searchBookmarks(server, query, limit)
+
     suspend fun fetchBookmark(server: Server, bookmarkId: String, includeContent: Boolean = true): Bookmark =
         api.fetchBookmark(server, bookmarkId, includeContent)
 

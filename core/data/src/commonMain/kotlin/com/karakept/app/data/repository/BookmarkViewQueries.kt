@@ -102,6 +102,18 @@ internal class BookmarkViewQueries(private val bookmarkDao: BookmarkDao) {
     }
 
     /**
+     * The rows of [scope]'s view among [remoteIds] — the server's search hits — in the order
+     * given. The server ranks; the view predicate decides what is shown, so anything the search
+     * language cannot express (read state, offline copies) still holds.
+     */
+    suspend fun readSearchHits(serverId: String, scope: FilterConfig, remoteIds: List<String>): List<BookmarkEntity> {
+        if (remoteIds.isEmpty()) return emptyList()
+        val rank = remoteIds.withIndex().associate { (index, id) -> id to index }
+        return bookmarkDao.getBookmarksPaged(buildRowsByRemoteIdsQuery(serverId, scope, remoteIds))
+            .sortedBy { rank.getValue(it.remoteId) }
+    }
+
+    /**
      * How many rows of [filter]'s view sort **before** [before].
      *
      * What the "N new" pill counts: a sync snapshots where the user was as a cursor, and this
@@ -372,6 +384,20 @@ internal class BookmarkViewQueries(private val bookmarkDao: BookmarkDao) {
                 "WHERE ${where.sql} AND $match " +
                 "ORDER BY ${filter.sort.toOrderBySql()} LIMIT ?"
             return rawQuery(sql, where.binds + query + query + query + limit.toLong())
+        }
+
+        /** Rows of [scope]'s view whose remoteId is one of [remoteIds], unordered. */
+        internal fun buildRowsByRemoteIdsQuery(
+            serverId: String,
+            scope: FilterConfig,
+            remoteIds: List<String>
+        ): RoomRawQuery {
+            val where = buildViewPredicate(serverId, scope)
+            val placeholders = remoteIds.joinToString(",") { "?" }
+            return rawQuery(
+                "SELECT $BOOKMARK_SELECT FROM bookmarks WHERE ${where.sql} AND remoteId IN ($placeholders)",
+                where.binds + remoteIds
+            )
         }
 
         /** The page of [filter]'s view at [offset], addressed by position. */
