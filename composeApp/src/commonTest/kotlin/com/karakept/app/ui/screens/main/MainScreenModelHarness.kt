@@ -127,6 +127,8 @@ class MainScreenModelHarness(private val testDispatcher: CoroutineDispatcher) {
         }
         coEvery { bookmarkRepository.maxLocalId() } answers { maxLocalId }
         every { bookmarkRepository.backgroundSyncCompleted } returns MutableSharedFlow()
+        // The server is not there unless a test says it is: search falls back to the table.
+        coEvery { bookmarkRepository.fetchServerSearchHits(any(), any(), any(), any()) } returns null
 
         // The view's size and its pages, answered from the same list — one predicate behind both,
         // as in the real queries.

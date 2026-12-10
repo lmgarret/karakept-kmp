@@ -213,6 +213,8 @@ fun MainScreenModel.executeScrollAction(
     action: com.karakept.app.data.model.SwipeAction,
     config: com.karakept.app.data.model.CustomSwipeActionConfig?
 ) {
+    // A list's scroll action is for reading through that list; search results span every view.
+    if (_searchQuery.value.isNotBlank()) return
     viewModelScope.launch {
         when (action) {
             com.karakept.app.data.model.SwipeAction.MARK_READ -> {

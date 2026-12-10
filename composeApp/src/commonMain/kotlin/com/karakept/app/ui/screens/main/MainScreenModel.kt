@@ -10,6 +10,7 @@ import com.karakept.app.data.model.BookmarkLayout
 import com.karakept.app.data.model.BookmarkWindow
 import com.karakept.app.data.model.DefaultListType
 import com.karakept.app.data.model.FilterConfig
+import com.karakept.app.data.model.SearchSource
 import com.karakept.app.data.model.FilterStatus
 import com.karakept.app.data.model.ListSettings
 import com.karakept.app.data.model.ListSyncStatus
@@ -208,7 +209,8 @@ class MainScreenModel(
         effectiveFilter = effectiveFilter,
         effectiveFilterNow = { effectiveFilterNow() },
         listVersion = _bookmarkListVersion,
-        pageSize = pageSize
+        pageSize = pageSize,
+        listNames = { listNamesById(lists.value) }
     )
 
     internal val _scrollToTopTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -257,6 +259,29 @@ class MainScreenModel(
 
     internal val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
+
+    // What a search covers, as the user chose it — lists unexpanded, so the chip names the list
+    // they opened search from rather than its children. Null while search is closed.
+    internal val _searchScope = MutableStateFlow<FilterConfig?>(null)
+    val searchScope: StateFlow<FilterConfig?> = _searchScope
+
+    val searchScopeChips: StateFlow<List<SearchScopeChip>> = combine(_searchScope, lists) { scope, allLists ->
+        scope?.let { searchScopeChips(it, allLists) }.orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // The filter panel edits the search scope while search is open, the view's filter otherwise.
+    val filterPanelFilter: StateFlow<FilterConfig> = combine(_searchScope, _currentFilter) { scope, filter ->
+        scope?.let { searchScopeToPanel(it) } ?: filter
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, FilterConfig())
+
+    // The scope as queried: child lists folded in, as the view itself would.
+    private val effectiveSearchScope: StateFlow<FilterConfig?> = combine(
+        _searchScope,
+        lists,
+        listSettings
+    ) { scope, allLists, settings ->
+        scope?.let { ListHierarchyUtils.expandFilterLists(it, allLists, settings) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Multi-select state
     internal val _selectedBookmarkIds = MutableStateFlow<Set<String>>(emptySet())
@@ -495,14 +520,21 @@ class MainScreenModel(
     }
 
     /** The view as the list addresses it — see [BookmarkListPager.window]. */
-    val bookmarkWindow: StateFlow<BookmarkWindow> = _searchQuery
-        .flatMapLatest { query -> pager.window(query) }
+    val bookmarkWindow: StateFlow<BookmarkWindow> = combine(_searchQuery, effectiveSearchScope) { query, scope -> query to scope }
+        .flatMapLatest { (query, scope) -> pager.window(query, scope) }
         .combine(_pendingBookmarks) { window, pending ->
             // A bookmark being created is on screen before it is in the database, so the view's
             // total does not count it and it takes the slots above the view.
             if (pending.isEmpty()) window else window.copy(prepended = pending)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, BookmarkWindow.EMPTY)
+
+    /** Where the results on screen came from, or null when no search is running. */
+    val searchSource: StateFlow<SearchSource?> = combine(_searchQuery, pager.searchSource) { query, source ->
+        if (query.isBlank()) null else source
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val isSearching: StateFlow<Boolean> = pager.isSearching
 
     /**
      * The rows the list currently has, for the callers that want rows rather than slots — the
@@ -882,4 +914,7 @@ class MainScreenModel(
 
 /** Rows to a page. One value, so a slot's index and its page agree everywhere. */
 internal const val PAGE_SIZE = BookmarkWindow.DEFAULT_PAGE_SIZE
+
+internal fun listNamesById(lists: List<KarakeepList>): Map<String, String> =
+    lists.mapNotNull { list -> list.id?.let { id -> list.name?.let { id to it } } }.toMap()
 

@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 
 fun MainScreenModel.applyFilter(filter: FilterConfig) {
     AppLogger.d("MainScreenModel", "applyFilter: status=${filter.status} lists=${filter.lists} tags=${filter.tags}")
+    // Picking a view leaves search: the results were for the search's own scope, not this view.
+    clearSearch()
     _currentFilter.value = filter
     _currentListContext.value = if (filter.lists.size == 1) filter.lists.first() else null
     if (filter.lists.size == 1) {
@@ -85,6 +87,31 @@ fun MainScreenModel.updateSearchQuery(query: String) {
 
 fun MainScreenModel.clearSearch() {
     _searchQuery.value = ""
+    _searchScope.value = null
+}
+
+/** Starts a search scoped to the view on screen — see [initialSearchScope]. */
+fun MainScreenModel.openSearch() {
+    _searchScope.value = initialSearchScope(currentFilter.value)
+}
+
+/** Drops one scope chip, widening the search by what it stood for. */
+fun MainScreenModel.removeSearchScopeChip(chip: SearchScopeChip) {
+    val scope = _searchScope.value ?: return
+    _searchScope.value = withoutChip(scope, chip)
+}
+
+/** A filter panel change: the search scope while search is open, the view otherwise. */
+fun MainScreenModel.applyPanelFilter(filter: FilterConfig) {
+    if (_searchScope.value != null) _searchScope.value = searchScopeFromPanel(filter)
+    else applyFilter(filter)
+}
+
+/** The filter panel's Reset: the search covers every bookmark, or the view shows them all. */
+fun MainScreenModel.resetPanelFilter() {
+    val scope = _searchScope.value
+    if (scope != null) _searchScope.value = everythingScope(scope)
+    else applyFilter(FilterConfig())
 }
 
 fun MainScreenModel.selectServer(serverId: String) {

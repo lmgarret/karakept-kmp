@@ -65,6 +65,7 @@ class BookmarkListPagerTest {
         // Arrange
         every { bookmarkRepository.countBookmarksForViewFlow(any(), any()) } returns
             MutableStateFlow(rows.size)
+        coEvery { bookmarkRepository.fetchServerSearchHits(any(), any(), any(), any()) } returns null
         coEvery { bookmarkRepository.searchBookmarks(any(), any(), "kotlin") } returns rows.take(2)
         val pager = createPager()
         var window = BookmarkWindow.EMPTY
