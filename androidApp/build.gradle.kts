@@ -66,7 +66,9 @@ android {
     buildTypes {
         val ciSigning = signingConfigs.findByName("ciSigning")
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = ciSigning ?: signingConfigs.getByName("debug")
         }
         create("devRelease") {
