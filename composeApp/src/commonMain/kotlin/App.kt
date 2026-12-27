@@ -32,10 +32,10 @@ import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
 import io.ktor.client.request.header
 import com.karakept.app.utils.AppLogger
+import com.karakept.app.data.remote.assetAuthorization
 import com.karakept.app.data.repository.processPendingActions
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 
 @OptIn(coil3.annotation.ExperimentalCoilApi::class)
@@ -60,14 +60,11 @@ fun App(
                 }
             }.apply {
                 plugin(HttpSend).intercept { request ->
-                    val url = request.url.toString()
-
-                    // Only add auth header for asset URLs
+                    // Checked by path first so ordinary images never wait on the server list.
+                    val url = request.url.buildString()
                     if (url.contains("/api/v1/assets/")) {
-                        val servers = runBlocking { serverRepository.servers.first() }
-                        val server = servers.firstOrNull()
-                        if (server != null) {
-                            request.header("Authorization", "Bearer ${server.apiKey}")
+                        assetAuthorization(url, serverRepository.servers.first())?.let {
+                            request.header("Authorization", it)
                         }
                     }
                     execute(request)
