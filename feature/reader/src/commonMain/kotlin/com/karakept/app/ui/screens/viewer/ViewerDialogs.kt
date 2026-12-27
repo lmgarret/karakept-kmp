@@ -362,7 +362,7 @@ private fun ViewerModeOptionCard(
  * Highlight details panel with scrim and floating text card
  */
 @Composable
-internal fun HighlightDetailsPanel(
+fun HighlightDetailsPanel(
     visible: Boolean,
     highlight: Highlight?,
     fontFamily: com.karakept.app.data.model.ReaderFontFamily = com.karakept.app.data.model.ReaderFontFamily.SYSTEM,
@@ -400,6 +400,8 @@ internal fun HighlightDetailsPanel(
         }
         onDismiss()
     }
+
+    com.karakept.app.ui.components.BackHandler(enabled = visible, onBack = handleDismissWithSave)
 
     // Scrim (Invisible interceptor for dismissal)
     androidx.compose.animation.AnimatedVisibility(
