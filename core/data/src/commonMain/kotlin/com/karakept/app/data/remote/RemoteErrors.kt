@@ -34,6 +34,18 @@ fun Throwable.hasHttpStatus(code: Int): Boolean {
     return false
 }
 
+/**
+ * True when the request may succeed later exactly as it is: the server was unreachable,
+ * overloaded or broken, or offline mode is on. False when the server refused it.
+ */
+fun Throwable.isTemporaryFailure(): Boolean =
+    generateSequence(this) { it.cause }.any {
+        it is OfflineModeException ||
+            it is java.io.IOException ||
+            it is java.nio.channels.UnresolvedAddressException ||
+            (it is ApiException && it.statusCode != null && (it.statusCode in setOf(408, 429) || it.statusCode >= 500))
+    }
+
 /** "URI too long" and "request header fields too large" — the proxy, not the server. */
 internal val URL_TOO_LONG_STATUSES = setOf(414, 431)
 

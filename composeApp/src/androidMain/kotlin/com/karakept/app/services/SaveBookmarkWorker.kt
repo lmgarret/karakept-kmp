@@ -20,8 +20,11 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.karakept.app.MainActivity
 import com.karakept.app.R
+import com.karakept.app.data.remote.isTemporaryFailure
+import com.karakept.app.data.repository.BookmarkActionsRepository
 import com.karakept.app.data.repository.BookmarkRepository
 import com.karakept.app.data.repository.SettingsRepository
+import com.karakept.app.data.repository.keepFailedSave
 import com.karakept.app.utils.AppLogger
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
@@ -33,41 +36,55 @@ class SaveBookmarkWorker(
 ) : CoroutineWorker(appContext, workerParams), KoinComponent {
 
     private val bookmarkRepository: BookmarkRepository by inject()
+    private val bookmarkActionsRepository: BookmarkActionsRepository by inject()
     private val settingsRepository: SettingsRepository by inject()
 
     override suspend fun doWork(): Result {
         val url = inputData.getString(KEY_URL) ?: return Result.failure()
-        // Shared across the progress and final notification so the final one replaces
-        // the progress one in place instead of stacking alongside it.
-        val notificationId = System.currentTimeMillis().toInt()
+        val deferred = inputData.getBoolean(KEY_DEFERRED, false)
+        // Shared across every notification of one save so each replaces the last in place
+        // instead of stacking alongside it.
+        val notificationId = inputData.getInt(KEY_NOTIFICATION_ID, System.currentTimeMillis().toInt())
 
-        return try {
-            postNotificationSafely {
-                showProgressNotification(notificationId)
-            }
+        if (!deferred) postNotificationSafely { showProgressNotification(notificationId) }
 
-            val result = bookmarkRepository.createBookmark(url)
+        val result = try {
+            bookmarkRepository.createBookmark(url)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kotlin.Result.failure(e)
+        }
+        // Stopped by the system, which runs the save again; its failure says nothing about the link.
+        if (isStopped) return Result.retry()
 
-            if (result.isSuccess) {
-                val bookmark = result.getOrNull()
-                if (bookmark != null) {
+        val error = result.exceptionOrNull()
+        return when {
+            error == null -> {
+                result.getOrNull()?.let { bookmark ->
                     postNotificationSafely {
                         showSuccessNotification(notificationId, bookmark.localId.toString(), bookmark.title, bookmark.imageUrl)
                     }
                 }
                 Result.success()
-            } else {
-                postNotificationSafely {
-                    showErrorNotification(notificationId, url, result.exceptionOrNull()?.message ?: "Unknown error")
+            }
+            error.isTemporaryFailure() -> {
+                AppLogger.w(TAG, "Save deferred: ${error.message}")
+                if (deferred) {
+                    Result.retry()
+                } else {
+                    BookmarkSaveScheduler.enqueueDeferred(applicationContext, url, notificationId)
+                    postNotificationSafely { showDeferredNotification(notificationId, url) }
+                    Result.success()
                 }
+            }
+            else -> {
+                AppLogger.e(TAG, "Failed to save bookmark: ${error.message}", error)
+                val message = error.message ?: "Unknown error"
+                val notified = postNotificationSafely { showErrorNotification(notificationId, url, message) }
+                if (!notified) bookmarkActionsRepository.keepFailedSave(url, message)
                 Result.failure()
             }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to save bookmark: ${e.message}", e)
-            postNotificationSafely {
-                showErrorNotification(notificationId, url, e.message ?: "Unknown error")
-            }
-            Result.failure()
         }
     }
 
@@ -78,23 +95,29 @@ class SaveBookmarkWorker(
      *
      * If both conditions are met, executes [block]. Any exception thrown by [block]
      * is caught and logged so that a notification failure never crashes the worker.
+     *
+     * @return whether the notification was posted.
      */
-    private suspend fun postNotificationSafely(block: suspend () -> Unit) {
-        try {
+    private suspend fun postNotificationSafely(block: suspend () -> Unit): Boolean {
+        return try {
             val notificationsEnabled = settingsRepository.notificationsEnabled.first()
             if (!notificationsEnabled) {
                 AppLogger.d(TAG, "Notifications disabled in app settings, skipping")
-                return
+                return false
             }
 
             if (!hasNotificationPermission()) {
                 AppLogger.w(TAG, "POST_NOTIFICATIONS permission not granted, skipping notification")
-                return
+                return false
             }
 
             block()
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to post notification: ${e.message}", e)
+            false
         }
     }
 
@@ -134,6 +157,22 @@ class SaveBookmarkWorker(
             .setProgress(0, 0, true)
             .setOngoing(true)
             .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+
+        notificationManager.notify(notificationId, builder.build())
+    }
+
+    private fun showDeferredNotification(notificationId: Int, url: String) {
+        ensureNotificationChannel()
+
+        val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Server unreachable, will save later")
+            .setContentText(url)
+            .setSilent(true)
+            .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
         notificationManager.notify(notificationId, builder.build())
@@ -250,6 +289,9 @@ class SaveBookmarkWorker(
 
     companion object {
         const val KEY_URL = "key_url"
+        /** Set on the retrying job a save hands over to when the server cannot be reached. */
+        const val KEY_DEFERRED = "key_deferred"
+        const val KEY_NOTIFICATION_ID = "key_notification_id"
         const val EXTRA_SAVE_ERROR_URL = "save_error_url"
         const val EXTRA_SAVE_ERROR_MESSAGE = "save_error_message"
         private const val TAG = "SaveBookmarkWorker"

@@ -224,6 +224,25 @@ suspend fun BookmarkActionsRepository.retryFailedActions(server: Server) {
 }
 
 /**
+ * Keeps a link the server refused among the failed changes, where the user is told about it and
+ * can retry — for a save that had no screen or notification to report its failure on.
+ */
+suspend fun BookmarkActionsRepository.keepFailedSave(url: String, error: String?) {
+    val server = serverRepository.servers.first().firstOrNull() ?: return
+    pendingActionDao.insertAction(
+        PendingActionEntity(
+            bookmarkRemoteId = "",
+            serverId = server.id,
+            actionType = PendingActionType.CREATE_BOOKMARK,
+            actionData = jsonSerializer.encodeToString(mapOf("url" to url)),
+            createdAt = System.currentTimeMillis(),
+            lastError = error,
+            status = PendingActionEntity.STATUS_FAILED
+        )
+    )
+}
+
+/**
  * Discard all failed actions for a server (explicit user choice).
  */
 suspend fun BookmarkActionsRepository.discardFailedActions(serverId: String) {
@@ -329,7 +348,9 @@ internal suspend fun BookmarkActionsRepository.executeAction(queued: PendingActi
         // back through [recordActionFailure] as a permanent failure, which parks the action
         // for the user rather than discarding it here.
         val bookmarkId: String = action.bookmarkRemoteId
-        if (bookmarkId.isEmpty() && action.actionType !in HIGHLIGHT_ONLY_ACTIONS) {
+        if (bookmarkId.isEmpty() && action.actionType !in HIGHLIGHT_ONLY_ACTIONS &&
+            action.actionType != PendingActionType.CREATE_BOOKMARK
+        ) {
             AppLogger.e("BookmarkActionsRepositorySync", "${action.actionType} action has no bookmark id")
             pendingActionDao.deleteAction(action)
             return
@@ -338,6 +359,11 @@ internal suspend fun BookmarkActionsRepository.executeAction(queued: PendingActi
         AppLogger.d("BookmarkActionsRepositorySync", "Executing ${action.actionType} on server with bookmark ID $bookmarkId")
 
         when (action.actionType) {
+            PendingActionType.CREATE_BOOKMARK -> {
+                val data = jsonSerializer.decodeFromString<Map<String, String>>(action.actionData)
+                // The next sync brings the bookmark itself in.
+                data["url"]?.let { remoteDataSource.createBookmark(server, it) }
+            }
             PendingActionType.ARCHIVE -> {
                 remoteDataSource.updateBookmark(server, bookmarkId, BookmarksBookmarkIdPatchRequest(archived = true))
             }
