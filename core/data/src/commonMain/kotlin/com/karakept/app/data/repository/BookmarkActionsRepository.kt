@@ -624,6 +624,9 @@ class BookmarkActionsRepository internal constructor(
         }
     }
 
+    /** Temporary id to server id, for highlights created on the server since launch. */
+    internal val syncedHighlightIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     // Mutex to ensure only one action processing happens at a time
     internal val actionMutex = kotlinx.coroutines.sync.Mutex()
 }

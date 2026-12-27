@@ -247,10 +247,69 @@ private val HIGHLIGHT_ONLY_ACTIONS = setOf(
     PendingActionType.UPDATE_HIGHLIGHT
 )
 
+private const val TEMP_HIGHLIGHT_PREFIX = "temp_"
+
+/**
+ * The highlight a queued action names, when that is still the temporary id of a highlight created
+ * on this device; null for every other action.
+ */
+private fun BookmarkActionsRepository.tempHighlightIdOf(action: PendingActionEntity): String? {
+    val key = when (action.actionType) {
+        PendingActionType.CREATE_HIGHLIGHT -> "tempId"
+        in HIGHLIGHT_ONLY_ACTIONS -> "highlightId"
+        else -> return null
+    }
+    return runCatching { jsonSerializer.decodeFromString<Map<String, String?>>(action.actionData)[key] }
+        .getOrNull()
+        ?.takeIf { it.startsWith(TEMP_HIGHLIGHT_PREFIX) }
+}
+
+private fun BookmarkActionsRepository.withHighlightId(action: PendingActionEntity, highlightId: String) =
+    action.copy(
+        actionData = jsonSerializer.encodeToString(
+            jsonSerializer.decodeFromString<Map<String, String?>>(action.actionData) +
+                ("highlightId" to highlightId)
+        )
+    )
+
+/**
+ * Points the edits queued against [tempId] at [serverHighlightId], in the queue so they survive a
+ * restart and in memory for the ones already read from it.
+ *
+ * @return whether any of them changes the highlight's note or colour.
+ */
+private suspend fun BookmarkActionsRepository.adoptServerHighlightId(
+    serverId: String,
+    tempId: String,
+    serverHighlightId: String
+): Boolean {
+    syncedHighlightIds[tempId] = serverHighlightId
+    val edits = pendingActionDao.getPendingActionsList(serverId)
+        .filter { it.actionType in HIGHLIGHT_ONLY_ACTIONS && tempHighlightIdOf(it) == tempId }
+    edits.forEach { pendingActionDao.updateAction(withHighlightId(it, serverHighlightId)) }
+    return edits.any { it.actionType == PendingActionType.UPDATE_HIGHLIGHT }
+}
+
 /**
  * Execute a single pending action.
+ *
+ * An edit of a highlight the server does not know yet waits for that highlight's own creation; if
+ * nothing is left in the queue to create it, there is nothing to edit and the action is dropped.
  */
-internal suspend fun BookmarkActionsRepository.executeAction(action: PendingActionEntity, serverId: String) {
+internal suspend fun BookmarkActionsRepository.executeAction(queued: PendingActionEntity, serverId: String) {
+    var action = queued
+    val tempHighlightId = tempHighlightIdOf(queued)
+    if (tempHighlightId != null && queued.actionType in HIGHLIGHT_ONLY_ACTIONS) {
+        val syncedId = syncedHighlightIds[tempHighlightId]
+        if (syncedId == null) {
+            val creationQueued = pendingActionDao.getPendingActionsList(serverId).any {
+                it.actionType == PendingActionType.CREATE_HIGHLIGHT && tempHighlightIdOf(it) == tempHighlightId
+            }
+            if (!creationQueued) pendingActionDao.deleteAction(queued)
+            return
+        }
+        action = withHighlightId(queued, syncedId)
+    }
     AppLogger.d("BookmarkActionsRepositorySync", "executeAction START ${action.actionType} bookmark=${action.bookmarkRemoteId}")
     try {
         // Get server from repository - collect the flow
@@ -369,6 +428,7 @@ internal suspend fun BookmarkActionsRepository.executeAction(action: PendingActi
 
                 // Update local DB: Replace temp ID with real server ID
                 if (tempId != null && highlightServerId != null && highlightDao != null) {
+                    val editedSince = adoptServerHighlightId(serverId, tempId, highlightServerId)
                     try {
                         val existingHighlight = highlightDao?.getHighlightByRemoteId(tempId)
                         if (existingHighlight != null) {
@@ -378,8 +438,8 @@ internal suspend fun BookmarkActionsRepository.executeAction(action: PendingActi
                                 text = result.text ?: existingHighlight.text,
                                 startOffset = result.startOffset?.toInt() ?: existingHighlight.startOffset,
                                 endOffset = result.endOffset?.toInt() ?: existingHighlight.endOffset,
-                                note = result.note,
-                                color = result.color?.value,
+                                note = if (editedSince) existingHighlight.note else result.note,
+                                color = if (editedSince) existingHighlight.color else result.color?.value,
                                 createdAt = try {
                                     kotlin.time.Instant.parse(result.createdAt ?: "").toEpochMilliseconds()
                                 } catch (e: Exception) { existingHighlight.createdAt }
@@ -397,14 +457,6 @@ internal suspend fun BookmarkActionsRepository.executeAction(action: PendingActi
                 val hId = data["highlightId"]
                 if (hId == null) {
                     AppLogger.e("BookmarkActionsRepositorySync", "highlightId is null in DELETE_HIGHLIGHT action data")
-                    return
-                }
-
-                // Check if this is a temp ID (starts with "temp_")
-                if (hId.startsWith("temp_")) {
-                    AppLogger.d("BookmarkActionsRepositorySync", "Skipping delete for temp highlight ID: $hId")
-                    // Skip deleting temp IDs - they don't exist on the server
-                    // The highlight was never synced or was already deleted optimistically
                     return
                 }
 
