@@ -39,6 +39,7 @@ import com.karakept.app.data.repository.setSwipeLeftConfigId
 import com.karakept.app.data.repository.setSwipeRightConfigId
 import com.karakept.app.data.repository.setDimReadBookmarks
 import com.karakept.app.data.repository.setShowScrollCursor
+import com.karakept.app.data.repository.setSiteIconsEnabled
 import com.karakept.app.data.repository.setTrackReadingProgress
 import com.karakept.app.data.repository.setResetProgressOnMarkUnread
 import com.karakept.app.data.repository.setRowActionMode
@@ -386,6 +387,18 @@ class SettingsScreenModel(
     fun setShowScrollCursor(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setShowScrollCursor(enabled)
+        }
+    }
+
+    val siteIconsEnabled: StateFlow<Boolean> = settingsRepository.siteIconsEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun setSiteIconsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setSiteIconsEnabled(enabled)
         }
     }
 

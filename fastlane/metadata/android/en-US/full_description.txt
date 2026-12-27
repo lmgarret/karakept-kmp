@@ -12,4 +12,4 @@
 <li>Material 3 design with dynamic colours and a dark theme</li>
 </ul>
 
-<p>Karakept needs a Karakeep server. It talks only to the server you configure and has no analytics or tracking.</p>
+<p>Karakept needs a Karakeep server. It has no analytics or tracking. Apart from your server, it connects to the sites your articles load their images from and, only if you turn on site icons, to DuckDuckGo, which provides them.</p>

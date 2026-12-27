@@ -81,6 +81,7 @@ fun BookmarkListSettingsContent(
         val readingSpeedWpm by screenModel.readingSpeedWpm.collectAsState()
         val notificationsEnabled by screenModel.notificationsEnabled.collectAsState()
         val showScrollCursor by screenModel.showScrollCursor.collectAsState()
+        val siteIconsEnabled by screenModel.siteIconsEnabled.collectAsState()
         val swipeLeftAction by screenModel.swipeLeftAction.collectAsState()
         val swipeRightAction by screenModel.swipeRightAction.collectAsState()
         val customConfigs by screenModel.customSwipeActionConfigs.collectAsState()
@@ -492,6 +493,39 @@ fun BookmarkListSettingsContent(
                         Switch(
                             checked = showScrollCursor,
                             onCheckedChange = { screenModel.setShowScrollCursor(it) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "Site Icons",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Load Site Icons",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Fetches each site's icon from DuckDuckGo, which then sees the domains you bookmark",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = siteIconsEnabled,
+                            onCheckedChange = { screenModel.setSiteIconsEnabled(it) }
                         )
                     }
                 }

@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import com.karakept.app.ui.components.LocalSiteIconsEnabled
 import com.karakept.app.ui.navigation.AppNavigator
 import com.karakept.app.ui.navigation.LocalNavigator
 import com.karakept.app.ui.navigation.appEntryProvider
@@ -95,6 +96,7 @@ fun App(
         val backupRepository = org.koin.compose.koinInject<com.karakept.app.data.repository.BackupRepository>()
         val themeMode by settingsRepository.themeMode.collectAsState(initial = com.karakept.app.data.model.ThemeMode.SYSTEM)
         val accentColor by settingsRepository.accentColor.collectAsState(initial = com.karakept.app.data.model.AccentColor.PURPLE)
+        val siteIconsEnabled by settingsRepository.siteIconsEnabled.collectAsState(initial = false)
         val einkSettings by settingsRepository.einkDisplaySettings.collectAsState(
             initial = com.karakept.app.data.model.EinkDisplaySettings()
         )
@@ -207,7 +209,10 @@ fun App(
             }
 
             if (backStack.isNotEmpty()) {
-                CompositionLocalProvider(LocalNavigator provides navigator) {
+                CompositionLocalProvider(
+                    LocalNavigator provides navigator,
+                    LocalSiteIconsEnabled provides siteIconsEnabled
+                ) {
                     NavDisplay(
                         backStack = backStack,
                         onBack = { navigator.pop() },

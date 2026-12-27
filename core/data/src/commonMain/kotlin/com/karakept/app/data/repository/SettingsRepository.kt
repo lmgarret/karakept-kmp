@@ -329,6 +329,7 @@ class SettingsRepository(internal val dataStore: DataStore<Preferences>) {
     val showTags: Flow<Boolean> = displaySettingsFlow.map { it.showTags }.distinctUntilChanged()
     val dimReadBookmarks: Flow<Boolean> = displaySettingsFlow.map { it.dimReadBookmarks }.distinctUntilChanged()
     val showScrollCursor: Flow<Boolean> = displaySettingsFlow.map { it.showScrollCursor }.distinctUntilChanged()
+    val siteIconsEnabled: Flow<Boolean> = displaySettingsFlow.map { it.siteIconsEnabled }.distinctUntilChanged()
 
     // ── Derived flows (reader) ────────────────────────────────────────────────
 

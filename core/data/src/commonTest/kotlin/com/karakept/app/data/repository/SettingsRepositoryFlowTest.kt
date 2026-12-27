@@ -84,6 +84,17 @@ class SettingsRepositoryFlowTest {
     }
 
     @Test
+    fun siteIcons_areOffUntilTurnedOn_andSurviveABackup() = runTest {
+        assertEquals(false, repo.siteIconsEnabled.first())
+
+        repo.setSiteIconsEnabled(true)
+        val restoredInto = SettingsRepository(FakeDataStore())
+        restoredInto.restoreSettings(repo.currentSettings())
+
+        assertEquals(true, restoredInto.siteIconsEnabled.first())
+    }
+
+    @Test
     fun viewerMode_defaultsToReader() = runTest {
         assertEquals(ViewerMode.READER, repo.viewerMode.first())
     }

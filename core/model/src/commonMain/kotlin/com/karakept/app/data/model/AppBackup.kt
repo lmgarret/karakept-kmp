@@ -59,6 +59,7 @@ data class BackupSettings(
     val showTags: Boolean = true,
     val dimReadBookmarks: Boolean = true,
     val showScrollCursor: Boolean = true,
+    val siteIconsEnabled: Boolean = false,
 
     // Viewer / reader
     val viewerMode: String = ViewerMode.READER.name,

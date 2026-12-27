@@ -4,8 +4,9 @@ import io.ktor.http.Url
 
 object FaviconUtils {
     /**
-     * Generates a privacy-preserving favicon URL using DuckDuckGo's service.
-     * 
+     * Generates a favicon URL using DuckDuckGo's service, which thereby learns the domain. Draw it
+     * through `SiteIcon`, which only asks for it when the user turned site icons on.
+     *
      * @param url The URL of the website to get the favicon for.
      * @return The URL of the favicon.
      */

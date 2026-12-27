@@ -44,7 +44,7 @@ All user-configurable preferences stored in the `settings_json` DataStore blob:
 
 | Group | Settings |
 |---|---|
-| Layout | `layoutType`, `hideArticleThumbnails`, `showReadingTimeBadge`, `showTags`, `dimReadBookmarks` |
+| Layout | `layoutType`, `hideArticleThumbnails`, `showReadingTimeBadge`, `showTags`, `dimReadBookmarks`, `showScrollCursor`, `siteIconsEnabled` |
 | Viewer / reader | `viewerMode`, `htmlTextColor`, `htmlBackgroundColor`, `htmlFontSize`, `htmlFontFamily`, `readingSpeedWpm`, `trackReadingProgress`, `resetProgressOnMarkUnread`, `linkOpenMode`, `preferFullPageHtml`, `readerLineHeightScale`, `readerHorizontalMarginDp`, `readerMaxWidthDp`, `showReaderHeroImage`, `readerScrollCursor` |
 | E-ink | `einkModeEnabled`, `einkDisableAnimations`, `einkHighContrast`, `einkInstantPageScroll`, `einkMonochromeIcon`, `pageTurnKeysEnabled`, `pageTurnPreviousKeyCode`, `pageTurnNextKeyCode`, `pageTurnOverlapPercent` |
 | Theme | `themeMode`, `accentColor` |

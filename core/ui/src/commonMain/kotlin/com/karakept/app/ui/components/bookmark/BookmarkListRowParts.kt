@@ -38,7 +38,8 @@ import com.karakept.app.data.model.UrlPosition
 import com.karakept.app.ui.components.tags.BookmarkTagsDisplay
 import com.karakept.app.ui.components.tags.TagsDisplayStyle
 import com.karakept.app.ui.theme.LocalEinkMode
-import com.karakept.app.utils.FaviconUtils
+import com.karakept.app.ui.components.LocalSiteIconsEnabled
+import com.karakept.app.ui.components.SiteIcon
 import com.karakept.app.utils.formatBookmarkDate
 
 /**
@@ -173,7 +174,8 @@ internal fun BookmarkListThumbnail(
             }
         }
 
-        if (showFavicon) {
+        // No globe here: a badge that is the same on every row says nothing.
+        if (showFavicon && (faviconPainter != null || LocalSiteIconsEnabled.current)) {
             val faviconModifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(faviconPaddingDp)
@@ -188,12 +190,7 @@ internal fun BookmarkListThumbnail(
                     contentScale = ContentScale.Fit
                 )
             } else {
-                AsyncImage(
-                    model = FaviconUtils.getFaviconUrl(bookmark.url),
-                    contentDescription = null,
-                    modifier = faviconModifier,
-                    contentScale = ContentScale.Fit
-                )
+                SiteIcon(url = bookmark.url, modifier = faviconModifier)
             }
         }
     }

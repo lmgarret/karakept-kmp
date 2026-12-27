@@ -32,6 +32,7 @@ import com.karakept.app.data.model.TitlePosition
 import com.karakept.app.data.model.UrlDisplayMode
 import com.karakept.app.data.model.UrlIconMode
 import com.karakept.app.data.model.UrlPosition
+import com.karakept.app.ui.components.LocalSiteIconsEnabled
 import com.karakept.app.ui.icons.AppIcons
 
 @Composable
@@ -354,6 +355,14 @@ internal fun LayoutFaviconSection(layout: BookmarkLayout, screenModel: LayoutEdi
                     onCheckedChange = { screenModel.updateFaviconEnabled(it) }
                 )
                 if (faviconEnabled) {
+                    if (!LocalSiteIconsEnabled.current) {
+                        Text(
+                            text = "Site icons are off. Turn on \"Load Site Icons\" in the bookmark list settings to see them.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                        )
+                    }
                     if (isList) {
                         HorizontalDivider()
                         SubsectionHeader("Placement")

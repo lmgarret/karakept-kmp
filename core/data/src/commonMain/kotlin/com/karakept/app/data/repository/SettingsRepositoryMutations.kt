@@ -101,6 +101,7 @@ suspend fun SettingsRepository.currentSettings(): BackupSettings {
         showTags = display.showTags,
         dimReadBookmarks = display.dimReadBookmarks,
         showScrollCursor = display.showScrollCursor,
+        siteIconsEnabled = display.siteIconsEnabled,
         viewerMode = reader.viewerMode,
         htmlTextColor = reader.htmlTextColor,
         htmlBackgroundColor = reader.htmlBackgroundColor,
@@ -172,7 +173,8 @@ suspend fun SettingsRepository.restoreSettings(s: BackupSettings) {
                 showReadingTimeBadge = s.showReadingTimeBadge,
                 showTags = s.showTags,
                 dimReadBookmarks = s.dimReadBookmarks,
-                showScrollCursor = s.showScrollCursor
+                showScrollCursor = s.showScrollCursor,
+                siteIconsEnabled = s.siteIconsEnabled
             )
         )
         prefs[READER_SETTINGS_KEY] = settingsJson.encodeToString(
@@ -288,6 +290,9 @@ suspend fun SettingsRepository.setDimReadBookmarks(dim: Boolean) =
 
 suspend fun SettingsRepository.setShowScrollCursor(enabled: Boolean) =
     updateDisplaySettings { copy(showScrollCursor = enabled) }
+
+suspend fun SettingsRepository.setSiteIconsEnabled(enabled: Boolean) =
+    updateDisplaySettings { copy(siteIconsEnabled = enabled) }
 
 suspend fun SettingsRepository.setViewerMode(mode: ViewerMode) =
     updateReaderSettings { copy(viewerMode = mode.name) }

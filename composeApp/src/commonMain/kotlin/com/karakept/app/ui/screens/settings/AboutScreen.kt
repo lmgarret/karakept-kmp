@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,8 +37,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import com.karakept.app.ui.navigation.LocalNavigator
 import com.karakept.app.ui.navigation.currentOrThrow
-import coil3.compose.AsyncImage
-import com.karakept.app.utils.FaviconUtils
+import com.karakept.app.ui.components.SiteIcon
 import com.karakept.app.utils.GitVersionInfo
 import devBuildCommit
 import devBuildDirty
@@ -302,16 +300,7 @@ fun FossLibraryCard(library: FossLibrary, onClick: () -> Unit) {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = FaviconUtils.getFaviconUrl(library.url),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Fit,
-                error = null, // Fallback could be added here if needed
-                placeholder = null
-            )
+            SiteIcon(url = library.url, modifier = Modifier.size(32.dp).clip(CircleShape))
             
             Spacer(modifier = Modifier.width(16.dp))
             

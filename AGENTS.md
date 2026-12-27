@@ -353,6 +353,18 @@ inside a view, the view already says it.
 
 > **Rule:** Never implement custom tag-selection dialogs or text fields.
 
+### Site icons
+
+**`SiteIcon`** (`ui/components/SiteIcon.kt`) — the icon of the site a URL is on, or a globe.
+Icons come from DuckDuckGo, which learns every domain it is asked about, so they are opt-in
+(`SettingsRepository.siteIconsEnabled`, provided as `LocalSiteIconsEnabled`).
+
+> **Rule:** never load `FaviconUtils.getFaviconUrl` directly. The store listing names every host the
+> app contacts; a new third-party host is opt-in and gets added there.
+
+> **Rule:** the API key goes only where `assetAuthorization` (`data/remote/AssetAuthorization.kt`)
+> says. An article chooses its own image URLs, so a path is never proof that a URL is the server's.
+
 ### Loading indicators
 
 **`LoadingDotsIndicator`** (`ui/components/EinkAware.kt`)

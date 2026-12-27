@@ -46,7 +46,9 @@ internal data class StoredDisplaySettings(
     val showReadingTimeBadge: Boolean = true,
     val showTags: Boolean = true,
     val dimReadBookmarks: Boolean = true,
-    val showScrollCursor: Boolean = true
+    val showScrollCursor: Boolean = true,
+    /** Fetch site icons from a third party, which learns the bookmarked domains. */
+    val siteIconsEnabled: Boolean = false
 )
 
 /** Reader / viewer settings: fonts, colors, reading speed, and progress tracking. */
