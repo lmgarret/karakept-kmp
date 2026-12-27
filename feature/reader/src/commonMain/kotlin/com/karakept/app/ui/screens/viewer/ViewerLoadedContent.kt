@@ -286,7 +286,8 @@ internal fun ViewerLoadedContent(
                     ContentBodySection(
                         readerTypography = readerTypography,
                         content = state.bookmark.content, viewerMode = viewerMode,
-                        removeFirstImage = hideArticleThumbnails,
+                        // Only a banner repeats the article's lead image; without one it is not a duplicate.
+                        removeFirstImage = hideArticleThumbnails && bannerAssetId != null,
                         htmlTextColor = htmlTextColor, htmlBackgroundColor = htmlBackgroundColor,
                         htmlFontSize = htmlFontSize, htmlFontFamily = htmlFontFamily,
                         precrawledAssetPath = precrawledAssetPath,
@@ -389,6 +390,7 @@ internal fun ViewerLoadedContent(
         ViewerTopBar(
             title = title, url = url,
             showStickyTitle = shouldShowStickyTitle(showStickyTitle, restoringToSavedPosition),
+            overImage = heroImage != null,
             showMenu = ui.showMenu,
             toolbarHeight = toolbarHeight,
             readingProgress = displayedReadingProgress(

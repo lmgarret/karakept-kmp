@@ -33,6 +33,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.karakept.app.data.model.DateDisplayMode
+import com.karakept.app.ui.components.SiteIcon
 import com.karakept.app.ui.components.bookmark.ReadingTimeBadge
 import com.karakept.app.ui.components.tags.BookmarkTagsDisplay
 import com.karakept.app.ui.components.tags.TagsDisplayStyle
@@ -123,6 +124,9 @@ fun HeroImageBanner(
         else -> null
     }
 
+    // White is only legible on the scrim, which is only drawn over an image.
+    val contentColor = if (effectiveImageData != null) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -196,7 +200,7 @@ fun HeroImageBanner(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
-                color = Color.White, // Always white on image/scrim
+                color = contentColor,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
@@ -237,19 +241,15 @@ fun HeroImageBanner(
                                         }
                                     )
                             ) {
-                                AsyncImage(
-                                    model = com.karakept.app.utils.FaviconUtils.getFaviconUrl(url),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.5f)),
-                                    contentScale = ContentScale.Fit
+                                SiteIcon(
+                                    url = url,
+                                    modifier = Modifier.size(16.dp).clip(CircleShape),
+                                    tint = contentColor.copy(alpha = 0.8f)
                                 )
                                 Text(
                                     text = extractDomain(url),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.8f)
+                                    color = contentColor.copy(alpha = 0.8f)
                                 )
                             }
                         }
@@ -257,7 +257,7 @@ fun HeroImageBanner(
                             Text(
                                 text = formatBookmarkDate(createdAt, dateDisplayMode),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = contentColor.copy(alpha = 0.7f),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -281,7 +281,7 @@ fun HeroImageBanner(
                                 Icon(
                                     imageVector = AppIcons.Default.Info,
                                     contentDescription = "Bookmark details",
-                                    tint = Color.White.copy(alpha = 0.9f),
+                                    tint = contentColor.copy(alpha = 0.9f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }

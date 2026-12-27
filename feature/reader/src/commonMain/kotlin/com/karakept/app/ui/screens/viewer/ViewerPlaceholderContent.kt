@@ -37,6 +37,7 @@ internal fun ViewerInitialContent(
                 title = initialTitle,
                 url = initialUrl ?: "",
                 showStickyTitle = true,
+                overImage = false,
                 showMenu = false,
                 toolbarHeight = toolbarHeight,
                 readingProgress = initialReadingProgress,

@@ -31,15 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.karakept.app.ui.components.SiteIcon
 import com.karakept.app.ui.components.einkOutlineBorder
 import com.karakept.app.ui.icons.AppIcons
 import com.karakept.app.ui.theme.LocalEinkMode
-import com.karakept.app.utils.FaviconUtils
 import getPlatform
 
 /**
@@ -53,6 +51,8 @@ internal fun ViewerTopBar(
     title: String,
     url: String,
     showStickyTitle: Boolean,
+    /** Whether the bar, while transparent, sits on the hero image rather than on the page. */
+    overImage: Boolean,
     showMenu: Boolean,
     toolbarHeight: Dp,
     readingProgress: Float,
@@ -82,6 +82,8 @@ internal fun ViewerTopBar(
     aiActionInFlight: AiAction? = null,
     onRunAiAction: (AiAction) -> Unit = {}
 ) {
+    val iconTint = if (overImage && !showStickyTitle) Color.White else MaterialTheme.colorScheme.onSurface
+
     // Status bar background - fades in with top bar for parallax effect
     Box(
         modifier = Modifier
@@ -119,7 +121,7 @@ internal fun ViewerTopBar(
             Icon(
                 imageVector = AppIcons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
-                tint = if (showStickyTitle) MaterialTheme.colorScheme.onSurface else Color.White
+                tint = iconTint
             )
         }
 
@@ -139,15 +141,7 @@ internal fun ViewerTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (url.isNotEmpty()) {
-                    AsyncImage(
-                        model = FaviconUtils.getFaviconUrl(url),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.5f)),
-                        contentScale = ContentScale.Fit
-                    )
+                    SiteIcon(url = url, modifier = Modifier.size(24.dp).clip(CircleShape))
                 }
                 Text(
                     text = title,
@@ -166,7 +160,6 @@ internal fun ViewerTopBar(
         ) {
             // Fullscreen toggle (desktop embedded only)
             if (onFullscreenToggle != null) {
-                val iconTint = if (showStickyTitle) MaterialTheme.colorScheme.onSurface else Color.White
                 IconButton(onClick = onFullscreenToggle) {
                     Icon(
                         imageVector = if (isFullscreen) AppIcons.Default.FullscreenExit else AppIcons.Default.Fullscreen,
@@ -178,7 +171,6 @@ internal fun ViewerTopBar(
 
             // Desktop: inline Favorite and Archive buttons
             if (isDesktop && bookmark != null) {
-                val iconTint = if (showStickyTitle) MaterialTheme.colorScheme.onSurface else Color.White
                 IconButton(onClick = onFavoriteClick) {
                     Icon(
                         imageVector = if (bookmark.isStarred) AppIcons.Default.Star else AppIcons.Default.StarBorder,
@@ -200,7 +192,7 @@ internal fun ViewerTopBar(
                 Icon(
                     imageVector = AppIcons.Default.MoreVert,
                     contentDescription = "More options",
-                    tint = if (showStickyTitle) MaterialTheme.colorScheme.onSurface else Color.White
+                    tint = iconTint
                 )
             }
 
