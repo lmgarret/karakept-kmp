@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.karakept.app.ui.icons.AppIcons
 import com.karakept.app.domain.ServerVersionCheck
+import com.karakept.app.ui.components.InsecureUrlWarning
 import com.karakept.app.ui.components.ServerVersionWarning
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -84,6 +85,7 @@ class LoginScreen(val serverUrl: String? = null) : NavKey {
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+                InsecureUrlWarning(url, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },

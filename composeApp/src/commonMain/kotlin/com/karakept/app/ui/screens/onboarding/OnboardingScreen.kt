@@ -70,6 +70,7 @@ import com.karakept.app.ui.navigation.LocalNavigator
 import com.karakept.app.ui.navigation.currentOrThrow
 import com.karakept.app.ui.components.einkModalBorder
 import com.karakept.app.ui.components.rememberJsonFilePicker
+import com.karakept.app.ui.components.InsecureUrlWarning
 import com.karakept.app.ui.components.ServerVersionWarning
 import com.karakept.app.domain.ServerVersionCheck
 import com.karakept.app.ui.screens.main.MainScreen
@@ -647,6 +648,7 @@ private fun ServerConnectionStep(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
+        InsecureUrlWarning(url, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = apiKey,

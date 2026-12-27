@@ -27,6 +27,8 @@
         </intent>
     </queries>
 
+    <!-- Cleartext: a self-hosted server is often plain http on a LAN or a VPN. The login screens
+         warn about it. -->
     <application
         android:name=".KarakeptApp"
         android:allowBackup="true"
@@ -34,7 +36,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/karakept_app_name"
-        android:theme="@style/Theme.App.Starting">
+        android:theme="@style/Theme.App.Starting"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="false"
